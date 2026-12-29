@@ -1,0 +1,5 @@
+{% load pmo %}<section class="sec"><h2>Documents</h2><p class="d">Originals are never changed or removed. Each upload is kept as a new version.</p>
+{% if docs %}<div class="tw"><table><thead><tr><th>Document</th><th>Version</th><th>File</th><th>Added by</th><th>Added</th><th></th></tr></thead><tbody>
+{% for d in docs %}{% for v in d.versions.all %}<tr><td>{% if forloop.first %}<b>{{ d.get_kind_display }}</b>{% endif %}</td><td>{{ v.number }}</td><td>{{ v.original_name }} <span class="mu">({{ v.size|filesizeformat }})</span></td><td>{% who v.uploaded_by request.user %}</td><td>{{ v.uploaded_at|date:'d M Y H:i' }}</td>
+<td><a class="lnk" href="/projects/{{ p.pk }}/files/{{ v.pk }}/">{% icon 'dl' %} Download</a></td></tr>{% endfor %}{% endfor %}</tbody></table></div>
+{% else %}<div class="empty">No documents yet.</div>{% endif %}</section>

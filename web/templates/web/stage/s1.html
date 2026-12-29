@@ -1,0 +1,20 @@
+{% load pmo %}{% if tab == 1 %}
+{% if can.team_assign and open and p.stage <= 6 %}<section class="sec"><h2>Technical team</h2><form method="post" action="/projects/{{ p.pk }}/do/team/">{% csrf_token %}
+<div class="fm"><label>Technical manager<select name="manager" required><option value="">Choose</option>{% for m in managers %}<option value="{{ m.pk }}" {% if m.pk == p.technical_manager_id %}selected{% endif %}>{{ m }}{% if m.title %}, {{ m.title }}{% endif %}</option>{% endfor %}</select></label></div>
+<details {% if not members %}open{% endif %}><summary class="lnk">Team members ({{ members|length }})</summary><div style="columns:2;margin:8px 0">{% for x in people %}<label class="ck"><input type="checkbox" name="members" value="{{ x.pk }}" {% if x.pk in members %}checked{% endif %}>{{ x }}{% if x.title %}, <span class="mu">{{ x.title }}</span>{% endif %}</label>{% endfor %}</div></details>
+<button class="btn mt8">Save team</button></form></section>
+{% elif p.technical_manager %}<p style="margin-bottom:14px">Technical manager: <b>{% who p.technical_manager request.user %}</b></p>{% endif %}
+{% if can.plan_edit and open and p.stage == 1 %}
+<section class="sec"><h2>Operational Plan{% if draft %}, version {{ draft.version }}{% endif %}</h2><p class="d">Type each milestone with its deliverables, the timeline of each deliverable in weeks, and the hours per role.</p>
+<form method="post" action="/projects/{{ p.pk }}/do/plan_save/">{% csrf_token %}
+{% include 'web/stage/plan_editor.html' %}<br><button class="btn">Save plan</button>{% if draft %} <span class="hint">Total: {{ draft.total|h }} h</span>{% endif %}</form></section>
+{% include 'web/stage/attach.html' with can_attach=True kind='PLAN' title='Operational Plan' what='plan' hint='Type the milestones in the table above.' %}
+{% elif p.stage == 1 %}<p>The technical team is preparing the plan.</p>{% if attachments %}<br>{% include 'web/stage/attach.html' with can_attach=False kind='PLAN' title='Operational Plan' what='plan' hint='' %}{% endif %}
+{% endif %}
+{% endif %}
+{% if tab == 2 or p.stage > 1 %}{% if plan %}<section class="sec"><h2>Operational Plan</h2><p class="d">Version {{ plan.version }}, {{ plan.get_status_display|lower }}. {{ plan.total|h }} hours in total.</p>
+<div class="tw"><table><thead><tr><th>Milestone</th><th>Deliverable</th><th>Timeline</th><th>Role</th><th class="r">Hours</th></tr></thead><tbody>
+{% regroup plan.lines.all by milestone_name as groups %}{% for g in groups %}<tr class="bm"><td colspan="4"><button type="button" class="tg" data-tg="pl{{ forloop.counter }}" aria-expanded="true" title="Show or hide the deliverables"><span class="tri" aria-hidden="true"></span><b>{{ g.grouper }}</b></button></td><td class="r"><b>{{ g.list|hours_total|h }}</b></td></tr>
+{% for r in g.list %}<tr data-grp="pl{{ forloop.parentloop.counter }}"><td></td>{% ifchanged g.grouper r.deliverable %}<td><span class="tree">↳</span> {{ r.deliverable|default:'–' }}</td><td>{{ r.timeline|default:'–' }}</td>{% else %}<td></td><td></td>{% endifchanged %}<td>{{ r.role }}</td><td class="r">{{ r.hours|h }}</td></tr>{% endfor %}{% endfor %}</tbody></table></div></section>{% endif %}
+{% if attachments %}{% include 'web/stage/attach.html' with can_attach=False kind='PLAN' title='Operational Plan' what='plan' hint='' %}{% endif %}
+{% if plans|length > 1 %}<section class="sec"><h2>Plan versions</h2><div class="tw"><table><thead><tr><th>Version</th><th>Status</th><th class="r">Hours</th><th>Note</th></tr></thead><tbody>{% for x in plans %}<tr><td>{{ x.version }}</td><td>{{ x.get_status_display }}</td><td class="r">{{ x.total|h }}</td><td>{{ x.return_reason }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}{% endif %}

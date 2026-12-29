@@ -1,0 +1,2 @@
+{% if money %}{% include 'web/stage/attach.html' with kind='PROPOSAL' title='Proposal' heading='Upload the Proposal' can_attach=open %}
+{% else %}<section class="sec"><h2>Upload the Proposal</h2><p>Proposal documents are visible to Business Development, Finance, Admin and the Deputy GM only.</p></section>{% endif %}

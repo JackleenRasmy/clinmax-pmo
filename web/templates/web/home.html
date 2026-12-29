@@ -1,0 +1,16 @@
+{% extends 'web/base.html' %}{% load pmo %}{% block title %}Route · ClinMax PMO{% endblock %}
+{% block head %}<div class="pt">{% icon 'route' %}<h1>Route</h1></div>
+<div class="tb"><select id="rc" aria-label="Client"><option value="">All Clients</option>{% for c in clients %}<option>{{ c }}</option>{% endfor %}</select>
+<select id="rs" aria-label="Stage"><option value="">All Stages</option>{% for s in stages %}<option value="{{ forloop.counter0 }}">{{ s }}</option>{% endfor %}</select>
+<input id="rq" placeholder="Search projects..." aria-label="Search projects" style="width:240px"><span class="s"></span>
+{% if can_intake %}<details class="pop"><summary class="btn">{% icon 'plus' %}New Project</summary><div>{% include 'web/new_project.html' %}</div></details>{% endif %}
+{% if can_reports %}<a class="btn o" href="/reports/?export=xlsx">{% icon 'dl' %}Export</a>{% endif %}</div>
+<div class="lg"><b>Legend:</b><span><em class="nd ok">{% icon 'ok' %}</em>Completed</span><span><em class="nd go">{% icon 'go' %}</em>In progress</span><span><em class="nd bad">{% icon 'bad' %}</em>Needs attention</span><span><em class="nd na">{% icon 'na' %}</em>Not awarded</span><span><em class="nd"></em>Not reached</span></div>{% endblock %}
+{% block main %}<div class="pg">
+{% if rows %}<div class="tw"><table class="mx rt"><thead><tr><th>Project</th>{% for s in head %}<th class="sth"><span>{{ s.name }}</span><div class="big"><i class="ln a {{ s.left }}"></i><i class="ln b {{ s.right }}"></i><button class="st0 {% if not s.count %}z{% endif %}" data-s="{{ s.idx }}" title="Show projects in {{ s.name }}" aria-label="{{ s.name }}: {{ s.count }} projects">{{ s.count }}</button></div><small>{{ s.team }}</small></th>{% endfor %}<th class="lf">Waiting for</th></tr></thead>
+<tbody>{% for r in rows %}<tr class="rw" data-c="{{ r.p.client }}" data-s="{{ r.p.stage }}" data-q="{{ r.p.name|lower }} {{ r.p.code|lower }} {{ r.p.client|lower }}"><td class="k"><a href="/projects/{{ r.p.pk }}/" title="{{ r.p.code }}"><b>{{ r.p.name }}</b></a></td>{% include 'web/route_cells.html' with cells=r.cells p=r.p %}<td class="{% if r.hot %}red{% endif %}">{{ r.waiting }}</td></tr>{% endfor %}</tbody></table></div>
+<p id="none" class="mu" hidden style="padding:10px 0">No projects match.</p>
+{% else %}<div class="empty"><b>No projects yet.</b>{% if can_intake %} Use New Project to upload the first intake document.{% else %} Projects appear here when one is shared with your role.{% endif %}</div>{% endif %}
+<br>{% if tasks %}<section class="sec"><h2>My tasks</h2><div class="tw"><table><thead><tr><th>Task</th><th>Project</th><th>Details</th><th></th></tr></thead><tbody>
+{% for t in tasks %}<tr><td><b>{{ t.title }}</b></td><td>{{ t.p.name }}</td><td>{{ t.text }}</td><td><a class="lnk" href="/projects/{{ t.p.pk }}/?tab={{ t.tab }}">{{ t.link }}</a></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+</div>{% endblock %}

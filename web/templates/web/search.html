@@ -1,0 +1,5 @@
+{% extends 'web/base.html' %}{% load pmo %}{% block title %}Search · ClinMax PMO{% endblock %}
+{% block head %}<div class="pt">{% icon 'find' %}<h1>Search</h1><small>{% if q %}{{ rows|length }} result{{ rows|length|pluralize }} for “{{ q }}”{% endif %}</small></div>{% endblock %}
+{% block main %}<div class="pg">{% if rows %}<div class="tw"><table><thead><tr><th>Project</th><th>Code</th><th>Client</th><th>Stage</th><th>Waiting for</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a class="lnk" href="/projects/{{ r.p.pk }}/">{{ r.p.name }}</a></td><td>{{ r.p.code }}</td><td>{{ r.p.client }}</td><td>{{ r.p.stage_name }}</td><td class="{% if r.hot %}red{% endif %}">{{ r.waiting }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty">{% if q %}Nothing found. Try part of a project name, client, code or milestone.{% else %}Type in the search box at the top.{% endif %}</div>{% endif %}</div>{% endblock %}

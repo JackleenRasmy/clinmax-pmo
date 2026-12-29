@@ -1,0 +1,5 @@
+{% extends 'web/base.html' %}{% load static %}{% block title %}Sign in · ClinMax PMO{% endblock %}
+{% block body %}<div class="lgin"><form method="post" novalidate>{% csrf_token %}<img src="{% static 'web/clinmax_logo.png' %}" alt="ClinMax"><h1>Project Management Office</h1>
+{% if error %}<div class="msg error" role="alert">{{ error }}</div>{% endif %}
+<div class="fm"><label>Username<input name="username" value="{{ username }}" autocomplete="username" autofocus required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label></div>
+<button class="btn" style="width:100%;justify-content:center">Sign In</button><p class="mu" style="margin-top:12px;text-align:center">Forgot your password? Ask your administrator.</p></form></div>{% endblock %}

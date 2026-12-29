@@ -1,0 +1,12 @@
+{% extends 'web/base.html' %}{% load pmo %}{% block title %}Complete {{ m.name }} · ClinMax PMO{% endblock %}
+{% block head %}<div class="pt">{% icon 'ok' %}<h1>Complete {{ m.name }}</h1><small>{{ p.name }} | {{ p.code }}</small></div>{% endblock %}
+{% block main %}<div class="pg" style="max-width:760px">{% if not has_hours %}<div class="msg error"><b>No working hours are recorded on this milestone yet.</b> The team must record their hours in My Hours before it can be completed.</div><a class="btn o" href="/projects/{{ p.pk }}/?tab=6">Back to the project</a>{% else %}<form method="post">{% csrf_token %}
+<div class="fm"><label>Completed on<input type="date" name="date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label><label style="flex:2">Details <small>Evidence, acceptance, anything the stakeholders should know.</small><input name="note" maxlength="1000"></label></div>
+<p>This e-mail goes to the stakeholders of the project:</p><div class="note q" style="background:var(--soft);border-color:var(--line);white-space:pre-line">Milestone completed: {{ m.name }} ({{ p.name }})
+
+Project: {{ p.name }} ({{ p.code }})
+Milestone: {{ m.name }}
+Completed on: the date above
+Delivered: {{ m.deliverable|default:'not specified' }}
+Overall progress: about {{ after }}% ({{ total|add:0 }} milestones, {{ left }} still open after this one)</div>
+<button class="btn">Complete and send</button> <a class="btn o" href="/projects/{{ p.pk }}/?tab=6">Cancel</a></form>{% endif %}</div>{% endblock %}

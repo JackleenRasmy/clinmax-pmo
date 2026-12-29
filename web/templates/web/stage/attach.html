@@ -1,0 +1,6 @@
+{% load pmo %}<section class="sec"><h2>{% if heading %}{{ heading }}{% else %}{{ title }} document{% endif %}</h2>
+{% if attachments %}<div class="tw" style="margin-bottom:12px"><table><thead><tr><th>Version</th><th>File</th><th>Attached by</th><th>Attached</th><th></th></tr></thead><tbody>
+{% for v in attachments %}<tr><td>{{ v.number }}</td><td>{{ v.original_name }} <span class="mu">({{ v.size|filesizeformat }})</span></td><td>{% who v.uploaded_by request.user %}</td><td>{{ v.uploaded_at|date:'d M Y H:i' }}</td><td><a class="lnk" href="/projects/{{ p.pk }}/files/{{ v.pk }}/">{% icon 'dl' %} Download</a></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if can_attach %}<form method="post" action="/projects/{{ p.pk }}/upload/" enctype="multipart/form-data" class="drop">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}">
+<b>{% if attachments %}Attach a new version{% else %}Attach the {{ title }}{% endif %}</b><p>Word, Excel or PDF. Each new file is kept as a new version; older versions stay available.</p>
+<input type="file" name="file" accept=".docx,.xlsx,.xls,.pdf" required aria-label="{{ title }} file"> <button class="btn n">{% icon 'up' %}Attach</button></form>{% endif %}</section>

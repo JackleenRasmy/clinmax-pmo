@@ -1,0 +1,13 @@
+{% load pmo %}{% if can.proposal_edit and open and p.stage >= 3 and p.stage <= 4 %}
+<section class="sec"><h2>Proposal</h2><form method="post" action="/projects/{{ p.pk }}/do/submission/">{% csrf_token %}
+<div class="tw"><table class="kv"><tbody>
+<tr><th>Submitted by Business Development?</th><td><label class="ck" style="display:inline-block;margin-right:18px"><input type="radio" name="submitted" value="yes" {% if p.proposal_submitted %}checked{% endif %}>Yes</label><label class="ck" style="display:inline-block"><input type="radio" name="submitted" value="no" {% if p.proposal_submitted == False %}checked{% endif %}{% if p.stage == 4 %} disabled{% endif %}>No</label></td></tr>
+<tr><th><label for="sub_on">Submission date</label></th><td><input type="date" id="sub_on" name="submitted_on" value="{{ p.proposal_submitted_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></td></tr>
+<tr><th><label for="follow">Next follow-up date</label></th><td><input type="date" id="follow" name="next_follow_up" value="{{ p.next_follow_up|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}"></td></tr>
+</tbody></table></div><br><button class="btn">Save</button></form></section>
+{% else %}<section class="sec"><h2>Proposal</h2><div class="tw"><table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody>
+<tr><td><b>Submitted by Business Development?</b></td><td>{% if p.proposal_submitted %}Yes{% elif p.proposal_submitted == False %}No{% else %}<span class="tag y">Not given</span>{% endif %}</td></tr>
+<tr><td><b>Submission date</b></td><td>{{ p.proposal_submitted_on|date:'d M Y'|default:'–' }}</td></tr>
+<tr><td><b>Next follow-up date</b></td><td>{% if p.stage <= 4 and p.status == 'ACTIVE' %}{{ p.next_follow_up|date:'d M Y'|default:'–' }}{% else %}– <span class="mu">(no more follow-ups: the client has decided)</span>{% endif %}</td></tr>
+</tbody></table></div></section>{% endif %}
+{% if attachments %}{% include 'web/stage/attach.html' with kind='PROPOSAL' title='Proposal' heading='Proposal document' can_attach=False %}{% endif %}

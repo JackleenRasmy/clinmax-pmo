@@ -1,0 +1,4 @@
+{% load pmo %}<section class="sec"><h2>History</h2><p class="d">Every change, with the previous and new value. Entries cannot be edited or deleted.</p>
+{% if events %}<div class="tw"><table><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Previous value</th><th>New value</th><th>Reason</th></tr></thead><tbody>
+{% for x in events %}<tr><td style="white-space:nowrap">{{ x.e.at|date:'d M Y H:i' }}</td><td>{{ x.who }}</td><td><b>{{ x.e.summary }}</b></td><td class="src">{{ x.e.old|kv }}</td><td class="src">{{ x.e.new|kv }}</td><td>{{ x.e.reason }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty">No entries yet.</div>{% endif %}</section>

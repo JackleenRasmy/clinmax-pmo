@@ -1,0 +1,25 @@
+{% load pmo %}{% if can.intake_edit and p.stage == 0 and open %}
+<section class="sec"><h2>First Interaction</h2><form method="post" action="/projects/{{ p.pk }}/do/intake_save/" enctype="multipart/form-data">{% csrf_token %}
+<div class="tw"><table class="kv"><tbody>
+<tr><th><label for="i_interaction_date">Date</label></th><td><input type="date" id="i_interaction_date" name="interaction_date" value="{{ p.interaction_date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></td></tr>
+<tr><th><label for="i_client">Client</label></th><td><input id="i_client" name="client" value="{{ p.client }}" maxlength="150" class="w100"></td></tr>
+<tr><th><label for="i_client_rep">Client representative</label></th><td><input id="i_client_rep" name="client_rep" value="{{ p.client_rep }}" maxlength="150" class="w100"></td></tr>
+<tr><th>Client contact<br><small class="mu">Phone, e-mail or both</small></th><td class="fm" style="margin:0"><label for="i_contact_phone">Phone<input type="tel" id="i_contact_phone" name="contact_phone" value="{{ p.contact_phone }}" maxlength="40" placeholder="+20 100 000 0000"></label><label for="i_contact_email">E-mail<input type="email" id="i_contact_email" name="contact_email" value="{{ p.contact_email }}" maxlength="200" placeholder="name@company.com"></label></td></tr>
+<tr><th><label for="i_file">Intake document</label></th><td>{% for v in attachments %}<div>Version {{ v.number }}: <a class="lnk" href="/projects/{{ p.pk }}/files/{{ v.pk }}/">{% icon 'dl' %} {{ v.original_name }}</a> <span class="mu">{{ v.uploaded_at|date:'d M Y H:i' }}, {% who v.uploaded_by request.user %}</span></div>{% endfor %}
+<input type="file" id="i_file" name="file" accept=".docx,.xlsx,.xls,.pdf"> <small class="mu">Word, Excel or PDF, attached as it is.{% if attachments %} A new file is kept as a new version.{% endif %}</small></td></tr>
+<tr><th>RFB requested?</th><td><label class="ck" style="display:inline-block;margin-right:18px"><input type="radio" name="rfb_requested" value="yes" {% if p.rfb_requested %}checked{% endif %}>Yes</label><label class="ck" style="display:inline-block"><input type="radio" name="rfb_requested" value="no" {% if p.rfb_requested == False %}checked{% endif %}>No</label></td></tr>
+</tbody><tbody data-when="rfb_requested=yes"{% if not p.rfb_requested %} hidden{% endif %}>
+<tr><th><label for="i_scope">Scope</label></th><td><textarea id="i_scope" name="scope">{{ p.scope }}</textarea></td></tr>
+<tr><th><label for="i_dep">Department</label></th><td><select id="i_dep" name="department"><option value="">Choose</option>{% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == p.department_id %}selected{% endif %}>{{ d.name }} ({{ d.code }})</option>{% endfor %}</select></td></tr>
+<tr><th><label for="i_deliverables">Deliverable</label></th><td><textarea id="i_deliverables" name="deliverables">{{ p.deliverables }}</textarea></td></tr>
+<tr><th><label for="i_requirements">Requirements</label></th><td><textarea id="i_requirements" name="requirements">{{ p.requirements }}</textarea></td></tr>
+<tr><th><label for="i_rfb_due">Due date</label></th><td><input type="date" id="i_rfb_due" name="rfb_due" value="{{ p.rfb_due|date:'Y-m-d' }}"></td></tr>
+<tr><th><label for="i_notes">Notes</label></th><td><textarea id="i_notes" name="notes">{{ p.notes }}</textarea></td></tr>
+</tbody></table></div>
+<br><button class="btn">Save</button></form></section>
+{% else %}<section class="sec"><h2>First Interaction</h2><div class="tw"><table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody>
+{% for k, label, v in intake %}<tr><td><b>{{ label }}</b></td><td>{% if v %}{% if k == 'interaction_date' %}{{ v|date:'d M Y' }}{% else %}{{ v }}{% endif %}{% else %}<span class="tag y">Not given</span>{% endif %}</td></tr>{% endfor %}
+<tr><td><b>Intake document</b></td><td>{% for v in attachments %}<div>Version {{ v.number }}: <a class="lnk" href="/projects/{{ p.pk }}/files/{{ v.pk }}/">{% icon 'dl' %} {{ v.original_name }}</a></div>{% empty %}<span class="tag y">Not attached</span>{% endfor %}</td></tr>
+<tr><td><b>RFB requested?</b></td><td>{% if p.rfb_requested %}Yes{% elif p.rfb_requested == False %}No{% else %}<span class="tag y">Not given</span>{% endif %}</td></tr>
+{% if p.rfb_requested %}{% for k, label, v in rfb %}<tr><td><b>{{ label }}</b></td><td>{% if v %}{% if k == 'rfb_due' %}{{ v|date:'d M Y' }}{% else %}{{ v|linebreaksbr }}{% endif %}{% else %}<span class="tag y">Not given</span>{% endif %}</td></tr>{% endfor %}{% endif %}
+</tbody></table></div></section>{% endif %}

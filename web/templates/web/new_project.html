@@ -1,0 +1,4 @@
+{% load pmo %}<h3>New project</h3><form method="post" action="/projects/new/" enctype="multipart/form-data">{% csrf_token %}
+<div class="fm" style="flex-direction:column;margin:6px 0"><label>Project name <span class="rq">*</span><input name="name" maxlength="200" required></label><label>Client<input name="client" maxlength="150"></label>
+<label>Intake document <small>Optional. Word, Excel or PDF, attached as it is.</small><input type="file" name="file" accept=".docx,.xlsx,.xls,.pdf"></label></div>
+<button class="btn">{% icon 'plus' %}Create</button></form>

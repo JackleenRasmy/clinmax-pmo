@@ -1,0 +1,19 @@
+/* ClinMax PMO design tokens. Every colour, size, radius and shadow in the interface comes from here. */
+:root{
+  /* neutrals */
+  --ink:#171B30; --ink-2:#565D75; --ink-3:#A3A9BA; --line:#E3E6EE; --line-2:#EFF1F6; --canvas:#F5F6F9; --surface:#fff;
+  /* brand, taken from the ClinMax logo */
+  --brand:#2B3487; --brand-strong:#1E2566; --brand-tint:#EDEFF9; --brand-line:#CDD2EC;
+  /* meaning: used only for state, always with a word or icon */
+  --ok:#1D7553; --ok-tint:#E4F3EC; --warn:#8F5400; --warn-tint:#FCF0DA; --bad:#C2261C; --bad-tint:#FCEBE9;
+  --track:#DADEEF;
+  /* type */
+  --font:Figtree,"Segoe UI",Arial,sans-serif;
+  --t-xs:12.5px; --t-sm:14px; --t-md:15px; --t-lg:17px; --t-xl:22px; --t-2xl:30px;
+  /* space, 4px base */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+  /* shape */
+  --r-sm:7px; --r-md:10px; --r-lg:16px; --r-full:99px;
+  --sh-1:0 1px 2px #171B300D; --sh-2:0 2px 8px #171B3014; --sh-3:0 18px 60px #171B3038;
+  --ease:.16s ease-out;
+}

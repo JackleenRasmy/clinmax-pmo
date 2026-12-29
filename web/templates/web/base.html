@@ -1,0 +1,18 @@
+{% load static pmo %}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}ClinMax PMO{% endblock %}</title>
+<link rel="icon" href="{% static 'web/clinmax_logo.png' %}"><link rel="stylesheet" href="{% static 'web/pmo.css' %}?v={{ asset_v }}">
+<script src="{% static 'web/pmo.js' %}?v={{ asset_v }}" defer></script></head>
+<body>{% block body %}
+<div class="t1"><a href="/" aria-label="ClinMax PMO home"><img src="{% static 'web/clinmax_logo_white.png' %}" alt="ClinMax"></a><b>PMO</b><span class="s"></span>
+<form class="sch" action="/search/" method="get" role="search">{% icon 'find' %}<input name="q" placeholder="Search projects or milestones" aria-label="Search" value="{{ request.GET.q|default:'' }}"></form>
+<span class="who">{{ request.user }}<small>{{ me_role }}</small></span>
+<form method="post" action="/logout/" class="inline">{% csrf_token %}<button>{% icon 'out' %}Logout</button></form></div>
+<nav class="t2" aria-label="Main">{% for key, label, ic, on in nav %}<a class="{% if on %}on{% endif %}" href="{% url key %}">{% icon ic %}{{ label }}</a>{% endfor %}</nav>
+<div class="app"><aside class="nv"><h2>Project Navigator{% if can_intake %}<details class="pop l"><summary aria-label="New project" title="New project">{% icon 'plus' %}</summary><div>{% include 'web/new_project.html' %}</div></details>{% endif %}</h2>
+{% if tree %}<ul>{% for client, items in tree %}<li><details {% for x in items %}{% if x.pk == p.pk %}open{% endif %}{% endfor %}><summary>{% icon 'ch' 'ch' %}{% icon 'proj' %}{{ client }}</summary><ul>{% for x in items %}<li><a class="{% if x.pk == p.pk %}on{% endif %}" href="/projects/{{ x.pk }}/">{{ x.name }}</a></li>{% endfor %}</ul></details></li>{% endfor %}</ul>{% else %}<p>No projects yet.</p>{% endif %}</aside>
+<main>{% block head %}{% endblock %}
+{% if messages %}<div class="msgs" role="status">{% for m in messages %}<div class="msg {{ m.level_tag }}">{% if 'list' in m.extra_tags %}{% with parts=m.message|split:'||' %}{{ parts.0 }}<ul>{% for x in parts|slice:'1:' %}<li>{{ x }}</li>{% endfor %}</ul>{% endwith %}{% else %}{{ m }}{% endif %}</div>{% endfor %}</div>{% endif %}
+{% block main %}{% endblock %}</main></div>
+<div class="sb"><span>Ready</span><span>{% now "D d M Y" %}</span><span>{{ request.user }}</span></div>
+{% endblock %}</body></html>
