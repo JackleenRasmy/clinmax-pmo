@@ -29,6 +29,13 @@ def login_view(request):
                 user.save(update_fields=['failed_logins', 'locked_until'])
                 login(request, user)
                 record(user, 'signed_in', 'Signed in')
+                if user.must_change:
+                    # A temporary password works for one sign-in only: it is cancelled now, and this session goes
+                    # straight on to choosing a password. Leaving without one means asking the administrator for a new one.
+                    user.set_unusable_password()
+                    user.save(update_fields=['password'])
+                    update_session_auth_hash(request, user)
+                    record(user, 'temp_password_used', 'Used the temporary password (it no longer works)')
                 nxt = request.GET.get('next', '/')
                 return redirect(nxt if url_has_allowed_host_and_scheme(nxt, {request.get_host()}) else '/')
             error = 'Wrong username or password.'
@@ -54,11 +61,12 @@ def password_view(request):
     if request.method == 'POST':
         u = request.user
         old, new, again = (request.POST.get(k, '') for k in ('old', 'new', 'again'))
-        if not u.check_password(old):
+        temporary = u.must_change  # signed in with a temporary password a moment ago: it is already cancelled
+        if not temporary and not u.check_password(old):
             errors.append('The current password is wrong.')
         elif new != again:
             errors.append('The two new passwords are different.')
-        elif new == old:
+        elif not temporary and new == old:
             errors.append('Choose a password different from the current one.')
         else:
             try:

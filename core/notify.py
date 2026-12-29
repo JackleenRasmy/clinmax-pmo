@@ -165,7 +165,7 @@ def account_email(user, password, reset=False, by=None):
         f'Hello {user.full_name or user.username},', '',
         'Your password for the ClinMax PMO system was reset.' if reset else 'An account was created for you in the ClinMax PMO system.', '',
         f'Sign in: {settings.SITE_URL}/login/', f'Username: {user.username}', f'Temporary password: {password}', '',
-        'You will be asked to choose your own password when you sign in. Do not share this password.', '',
+        'This password works for one sign-in only: you will choose your own password straight after. Do not share it.', '',
         'Automatic message from the ClinMax PMO system.'])
     n = Notification(event=event, recipients=[user.email], subject=subject, attempts=1,
                      body=body.replace(password, '•••••••• (not stored)'))

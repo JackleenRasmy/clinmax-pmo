@@ -76,6 +76,15 @@ class Pages(Base):
         self.mem.save()
         self.client.post('/login/', {'username': 'mem', 'password': 'Passw0rd123'})
         self.assertRedirects(self.client.get('/'), '/password/')
+        self.assertNotContains(self.client.get('/password/'), 'name="old"')  # no current password to type
+        other = self.client_class()  # the temporary password works once only
+        r = other.post('/login/', {'username': 'mem', 'password': 'Passw0rd123'})
+        self.assertContains(r, 'Wrong username or password')
+        r = self.client.post('/password/', {'new': 'MyOwnPass2027', 'again': 'MyOwnPass2027'}, follow=True)
+        self.assertContains(r, 'Your password is changed')
+        self.mem.refresh_from_db()
+        self.assertFalse(self.mem.must_change)
+        self.assertTrue(other.login(username='mem', password='MyOwnPass2027'))
 
     def test_anonymous_redirected(self):
         self.client.logout()
