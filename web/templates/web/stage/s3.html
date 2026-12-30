@@ -1,4 +1,13 @@
-{% load pmo %}{% if can.proposal_edit and open and p.stage >= 3 and p.stage <= 4 %}
+{% load pmo %}<section class="sec"><h2>BD Director approval</h2>
+{% if p.proposal_review == 'APPROVED' %}<p><span class="tag g">Approved</span> by {% who p.proposal_reviewed_by request.user %} on {{ p.proposal_reviewed_at|date:'d M Y' }}.{% if p.proposal_review_note %} Note: {{ p.proposal_review_note }}{% endif %}</p>
+{% elif p.proposal_review == 'WAITING' %}<div class="note">The proposal is waiting for the BD Director's approval.</div>
+{% if can.proposal_approve and open and p.stage == 3 %}<form method="post" action="/projects/{{ p.pk }}/do/proposal_approve/">{% csrf_token %}<div class="fm"><label>Note <small>Optional.</small><input name="note" maxlength="500"></label></div><button class="btn" data-confirm="Approve the proposal? Business Development can then submit it to the client.">Approve proposal</button></form>
+<details class="mt8"><summary class="lnk">Return to Business Development</summary><form method="post" action="/projects/{{ p.pk }}/do/proposal_return/">{% csrf_token %}<div class="fm"><label>Reason <span class="rq">*</span><textarea name="note" rows="2" required></textarea></label></div><button class="btn o">Return proposal</button></form></details>{% endif %}
+{% else %}{% if p.proposal_review == 'RETURNED' %}<div class="note">Returned by the BD Director: {{ p.proposal_review_note }}</div>{% endif %}
+{% if p.stage == 3 %}<p>Upload the Proposal below, then send it to the BD Director. It can be submitted to the client once it is approved.</p>
+{% if can.proposal_edit and open %}<form method="post" action="/projects/{{ p.pk }}/do/proposal_ask/">{% csrf_token %}<button class="btn mt8" data-confirm="Send the proposal to the BD Director for approval?">Send to BD Director for approval</button></form>{% endif %}
+{% else %}<p class="mu">No approval was recorded (before this step existed).</p>{% endif %}{% endif %}</section>
+{% if can.proposal_edit and open and p.stage >= 3 and p.stage <= 4 %}
 <section class="sec"><h2>Proposal</h2><form method="post" action="/projects/{{ p.pk }}/do/submission/">{% csrf_token %}
 <div class="tw"><table class="kv"><tbody>
 <tr><th>Submitted by Business Development?</th><td><label class="ck" style="display:inline-block;margin-right:18px"><input type="radio" name="submitted" value="yes" {% if p.proposal_submitted %}checked{% endif %}>Yes</label><label class="ck" style="display:inline-block"><input type="radio" name="submitted" value="no" {% if p.proposal_submitted == False %}checked{% endif %}{% if p.stage == 4 %} disabled{% endif %}>No</label></td></tr>

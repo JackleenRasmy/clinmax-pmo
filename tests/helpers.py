@@ -47,6 +47,7 @@ class Base(TestCase):
         cls.dm = Department.objects.get(code='DM')
         cls.admin = person('admin', 'admin', title='IT Administrator')
         cls.bd = person('bd', 'bd', title='BD Manager')
+        cls.bdd = person('bdd', 'bd_director', title='BD Director')
         cls.tm = person('tm', 'technical_manager', title='Technical Manager')
         cls.tech = person('tech', 'technical', title='Data Manager')
         cls.fin = person('fin', 'finance', title='Finance Manager')
@@ -66,6 +67,14 @@ class Base(TestCase):
         a = m.allocations.first()
         W.save_hours(a.user, {(m.pk, a.role, self.day(1)): hours})
 
+    def approve_proposal(self, p):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from documents import storage
+        from tests.files import pdf_bytes
+        storage.store(self.bd, self.refresh(p), 'PROPOSAL', SimpleUploadedFile('proposal.pdf', pdf_bytes()))
+        W.ask_proposal_approval(self.bd, p)
+        W.decide_proposal(self.bdd, p, True)
+
     def to_stage(self, stage):
         """A project moved to the given stage through every real step."""
         u = self
@@ -80,9 +89,11 @@ class Base(TestCase):
         start, due1, due2 = self.day(40).isoformat(), self.day(-20).isoformat(), self.day(-60).isoformat()
         W.save_plan(u.tech, p, rows(('Set-up', '', 4, 'Data Manager', 30), ('', '', '', 'Data Entry', 20),
                                     ('Analysis', '', 4, 'Biostatistician', 40)))
-        W.submit_plan(u.tech, p)  # no Plan Check: straight to the Proposal
+        W.submit_plan(u.tech, p)
+        W.decide_plan(u.gm, p, True)  # the Deputy GM approves: the project moves to Proposal
         if stage == Stage.PROPOSAL:
             return self.refresh(p)
+        self.approve_proposal(p)
         W.save_submission(u.bd, p, {'submitted': 'yes', 'submitted_on': self.day(45).isoformat(), 'next_follow_up': ''})
         W.send_proposal(u.bd, p)
         if stage == Stage.AWARD:

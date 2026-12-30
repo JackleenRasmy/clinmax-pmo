@@ -19,7 +19,7 @@ MAX_ATTEMPTS = 6
 # One rule per route step: when the step is completed, the roles ticked on its row get one e-mail with all the details.
 STEP_EVENTS = {
     'step_0': ('Intake completed (sent to Technical)', ['deputy_gm', 'technical_manager']),
-    'step_1': ('Technical Review completed (plan sent to Business Development)', ['deputy_gm', 'technical_manager', 'bd']),
+    'step_1': ('Technical Review completed (plan approved, sent to Business Development)', ['deputy_gm', 'technical_manager', 'bd']),
     'step_3': ('Proposal completed (sent to the client)', ['deputy_gm', 'technical_manager']),
     'step_4': ('Award completed: awarded', ['deputy_gm', 'technical_manager', 'finance', 'pmo']),
     'step_not_awarded': ('Award completed: not awarded', ['deputy_gm', 'technical_manager', 'pmo']),
@@ -29,13 +29,18 @@ STEP_EVENTS = {
 }
 EVENTS = {k: (label, False, roles) for k, (label, roles) in STEP_EVENTS.items()}
 EVENTS.update({
+    'plan_submitted': ('Operational Plan waiting for Deputy GM approval', False, ['deputy_gm']),
     'plan_returned': ('Operational Plan returned to Technical', False, ['technical_manager', 'technical']),
+    'proposal_review': ('Proposal waiting for BD Director approval', False, ['bd_director']),
+    'proposal_approved': ('Proposal approved by the BD Director', False, ['bd']),
+    'proposal_returned': ('Proposal returned by the BD Director', False, ['bd']),
     'baseline_submitted': ('Baseline waiting for approval', False, ['technical_manager']),
     'baseline_rejected': ('Baseline rejected', False, ['technical_manager', 'pmo']),
     'baseline_approved': ('Baseline revision approved', False, ['technical_manager', 'technical', 'member', 'pmo', 'bd']),
     'milestone_completed': ('Milestone completed', True, ['technical_manager', 'bd', 'finance', 'pmo', 'deputy_gm']),
     'closeout_technical': ('Closeout started: Technical Team', True, ['technical_manager', 'technical']),
     'closeout_financial': ('Closeout started: Financial Team', True, ['finance']),
+    'hours_change_request': ('Change request in My Hours (hours changed)', False, ['technical_manager', 'deputy_gm', 'pmo', 'bd_director']),
     'follow_up': ('Proposal follow-up reminder (one day before the date)', False, ['bd']),
 })
 ACCOUNT_EVENTS = ('account_created', 'account_reset')

@@ -66,7 +66,8 @@ class StepEmail(Base):
         self.assertIn('Please prepare the baseline within 10 calendar days.', award.body)  # the award details are in the step e-mail
         self.assertIn('fin@example.test', award.recipients)  # Finance is ticked on the Award row
         others = set(Notification.objects.filter(project=p).exclude(event__startswith='step_').values_list('event', flat=True))
-        self.assertEqual(others, {'baseline_submitted'})  # one e-mail per step; only the approval request is separate
+        # one e-mail per step; only the approval requests and decisions are separate
+        self.assertEqual(others, {'plan_submitted', 'proposal_review', 'proposal_approved', 'baseline_submitted'})
 
     def test_not_awarded_is_a_completed_step(self):
         p = self.to_stage(Stage.AWARD)
@@ -134,6 +135,7 @@ class AssignedPeople(Base):
         W.save_plan(self.tech, p, [{'mid': '', 'milestone': 'Set-up', 'start': '', 'due': '', 'weeks': '3',
                                     'deliverable': '', 'role': 'Data Manager', 'hours': '10', 'user': '', 'source': ''}])
         W.submit_plan(self.tech, p)
+        W.decide_plan(self.gm, p, True)
         step = Notification.objects.filter(project=p, event__startswith='step_').latest('id')
         self.assertIn('tech@example.test', step.recipients)  # the assigned person
         self.assertNotIn('tm@example.test', step.recipients)  # not every Technical Manager

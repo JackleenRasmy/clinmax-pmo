@@ -31,8 +31,12 @@ def waiting(p, fig):
     if s == Stage.INTAKE:
         return 'Intake being prepared'
     if s == Stage.TECHNICAL:
+        if p.plans.filter(status='SUBMITTED').exists():
+            return 'Plan approval (Deputy GM)'
         return 'Team not assigned' if not p.technical_manager_id else 'Operational Plan in preparation'
     if s == Stage.PROPOSAL:
+        if p.proposal_review == 'WAITING':
+            return 'Proposal approval (BD Director)'
         return 'Proposal in preparation'
     if s == Stage.AWARD:
         return 'Client decision'

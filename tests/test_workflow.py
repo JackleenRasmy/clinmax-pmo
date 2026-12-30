@@ -139,7 +139,7 @@ class Rules(Base):
         self.assertEqual(lines[0].timeline, '3 weeks')
         from planning import lines as PL
         self.assertEqual(PL.milestone_weeks(lines), {'Set-up': 5})  # deliverables one after the other
-        self.assertEqual(W.checks(p)[-1][0], True)
+        self.assertEqual(W.checks(p)[1][0], True)
         posted[1]['weeks'] = ''
         W.save_plan(self.tech, p, [{'start': '', 'due': '', 'user': '', 'source': '', **r} for r in posted])
         self.assertIn('Set-up, CRF: the timeline', ' '.join(PL.plan_gaps(list(p.plans.get(status='DRAFT').lines.all()))))
@@ -397,3 +397,53 @@ class HoursBeforeCompletion(Base):
         W.complete_milestone(self.tm, p, m.pk, self.day(0).isoformat())
         m.refresh_from_db()
         self.assertTrue(m.done)
+
+
+class Approvals(Base):
+    def test_deputy_gm_approves_or_returns_the_plan(self):
+        from core.models import Notification
+        p = self.to_stage(Stage.TECHNICAL)
+        W.assign_team(self.tm, p, self.tm.pk, [self.tech.pk])
+        W.save_plan(self.tech, p, rows(('Set-up', '', 4, 'Data Manager', 30)))
+        W.submit_plan(self.tech, p)
+        p = self.refresh(p)
+        self.assertEqual(p.stage, Stage.TECHNICAL)  # waits for the Deputy GM
+        self.assertIn('gm@example.test', Notification.objects.get(project=p, event='plan_submitted').recipients)
+        with self.assertRaisesRegex(RuleError, 'waiting'):
+            W.save_plan(self.tech, p, rows(('Set-up', '', 4, 'Data Manager', 20)))
+        with self.assertRaises(AccessDenied):
+            W.decide_plan(self.tm, p, True)  # only the Deputy GM (or Admin)
+        with self.assertRaisesRegex(RuleError, 'why'):
+            W.decide_plan(self.gm, p, False)
+        W.decide_plan(self.gm, p, False, 'Add the closeout milestone')
+        plan = p.plans.get()
+        self.assertEqual((plan.status, plan.return_reason), ('DRAFT', 'Add the closeout milestone'))
+        W.save_plan(self.tech, p, rows(('Set-up', '', 4, 'Data Manager', 30), ('Closeout', '', 1, 'Data Manager', 5)))
+        W.submit_plan(self.tech, p)
+        W.decide_plan(self.gm, p, True)
+        self.assertEqual(self.refresh(p).stage, Stage.PROPOSAL)
+
+    def test_bd_director_approves_the_proposal_before_the_client(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from documents import storage
+        from tests.files import pdf_bytes
+        p = self.to_stage(Stage.PROPOSAL)
+        with self.assertRaisesRegex(RuleError, 'Upload the Proposal'):
+            W.ask_proposal_approval(self.bd, p)
+        storage.store(self.bd, p, 'PROPOSAL', SimpleUploadedFile('p.pdf', pdf_bytes()))
+        W.ask_proposal_approval(self.bd, p)
+        with self.assertRaises(AccessDenied):
+            W.decide_proposal(self.bd, p, True)  # Business Development cannot approve its own proposal
+        W.decide_proposal(self.bdd, p, False, 'Check the price')
+        self.assertEqual(self.refresh(p).proposal_review, 'RETURNED')
+        with self.assertRaisesRegex(RuleError, 'BD Director must approve'):
+            W.save_submission(self.bd, p, {'submitted': 'yes', 'submitted_on': self.day(1).isoformat()})
+        W.ask_proposal_approval(self.bd, p)
+        W.decide_proposal(self.bdd, p, True)
+        storage.store(self.bd, self.refresh(p), 'PROPOSAL', SimpleUploadedFile('p2.pdf', pdf_bytes()))
+        self.assertEqual(self.refresh(p).proposal_review, '')  # a new file needs a new approval
+        W.ask_proposal_approval(self.bd, p)
+        W.decide_proposal(self.bdd, p, True)
+        W.save_submission(self.bd, p, {'submitted': 'yes', 'submitted_on': self.day(1).isoformat()})
+        W.send_proposal(self.bd, p)
+        self.assertEqual(self.refresh(p).stage, Stage.AWARD)

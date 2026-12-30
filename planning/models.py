@@ -22,7 +22,7 @@ class Line(models.Model):
 class Plan(models.Model):
     class Status(models.TextChoices):
         DRAFT = 'DRAFT', 'Draft'
-        SUBMITTED = 'SUBMITTED', 'Waiting for Business Development'
+        SUBMITTED = 'SUBMITTED', 'Waiting for the Deputy GM'
         ACCEPTED = 'ACCEPTED', 'Accepted'
         RETURNED = 'RETURNED', 'Returned'
         REPLACED = 'REPLACED', 'Replaced by a newer version'

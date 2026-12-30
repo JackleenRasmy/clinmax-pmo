@@ -61,6 +61,9 @@ def move(user, p, stage, summary, reason=''):
         step_done(user, p, f'step_{was}', old, p.stage_name if p.stage < Stage.CLOSED else 'none, the project is closed')
 
 
+PLAN_SENT, PLAN_OK = 'Submitted to the Deputy GM', 'Approved by the Deputy GM'
+
+
 def checks(p):
     """[(done, text)] for the current stage. The screen shows this list and the workflow enforces the same list."""
     s = p.stage
@@ -69,12 +72,14 @@ def checks(p):
             return [(False, 'No RFB requested: the project stays at First Interaction')]
         return [(True, 'First Interaction fields are optional')]
     if s == Stage.TECHNICAL:
-        plan = p.plans.filter(status='DRAFT').first()
+        plan = p.plans.filter(status__in=('DRAFT', 'SUBMITTED')).first()
         rows = list(plan.lines.all()) if plan else []
         return [(bool(p.technical_manager_id), 'Team assigned'),
-                (bool(rows) and not L.plan_gaps(rows), 'Every milestone has a timeline and hours per role')]
+                (bool(rows) and not L.plan_gaps(rows), 'Every milestone has a timeline and hours per role'),
+                (bool(plan and plan.status == 'SUBMITTED'), PLAN_SENT), (False, PLAN_OK)]
     if s == Stage.PROPOSAL:
-        return [(p.proposal_submitted is True, 'Submitted by Business Development'),
+        return [(p.proposal_review == 'APPROVED', 'Approved by the BD Director'),
+                (p.proposal_submitted is True, 'Submitted by Business Development'),
                 (bool(p.proposal_submitted_on), 'Submission date recorded')]
     if s == Stage.AWARD:
         return [(True, 'Proposal submitted to the client'), (p.status == Project.Status.NOT_AWARDED, 'Client answer recorded')]
@@ -212,6 +217,8 @@ def next_version(manager):
 def save_plan(user, project, rows, document=None):
     """Hand edits update the open draft; a confirmed upload starts a new version."""
     p = locked(user, project, 'plan.edit', Stage.TECHNICAL)
+    if p.plans.filter(status='SUBMITTED').exists():
+        raise RuleError("The plan is waiting for the Deputy GM's approval. It can change once it is returned.")
     lines = L.clean(rows, weeks=True)
     plan = p.plans.filter(status='DRAFT').first()
     old = {'version': plan.version, 'hours': plan.total} if plan else None
@@ -239,14 +246,38 @@ def submit_plan(user, project):
     problems += L.plan_gaps(list(plan.lines.all()) if plan else [])  # say exactly what is missing, row by row
     if problems:
         raise RuleError(*problems)
-    enforce(p)
-    plan.status = 'ACCEPTED'  # no Plan Check step: the submitted plan goes straight to the Proposal
+    enforce(p, skip=(PLAN_SENT, PLAN_OK))
+    plan.status = 'SUBMITTED'  # waits for the Deputy GM
     attached = DocumentVersion.objects.filter(document__project=p, document__kind='PLAN').order_by('-uploaded_at', '-id').first()
     if attached:
         plan.document = attached
     plan.save()
-    move(user, p, Stage.PROPOSAL, f'Submitted Operational Plan version {plan.version}')
-    add_to_step(p, ['', f'The Operational Plan of {p.name} is ready. Business Development can prepare and upload the Proposal.'])
+    record(user, 'plan_submitted', f'Submitted Operational Plan version {plan.version} to the Deputy GM', new={'hours': plan.total}, project=p)
+    queue('plan_submitted', p, f'Operational Plan waiting for approval: {p.name}',
+          [f'Operational Plan version {plan.version} of {p.name} is waiting for your decision.', f'Total hours: {F(plan.total)}'])
+
+
+@transaction.atomic
+def decide_plan(user, project, approve, note=''):
+    """The Deputy GM approves the plan (the project moves to Proposal) or returns it to Technical with a reason."""
+    p = locked(user, project, 'plan.approve', Stage.TECHNICAL)
+    plan = p.plans.filter(status='SUBMITTED').first()
+    if not plan:
+        raise RuleError('No Operational Plan is waiting for a decision.')
+    if not approve:
+        note = need_text(note, 'Write why the plan is returned.')
+        plan.status, plan.return_reason = 'DRAFT', note[:2000]  # back to Technical to change and submit again
+        plan.save()
+        record(user, 'plan_returned', f'Returned Operational Plan version {plan.version}', reason=note, project=p)
+        queue('plan_returned', p, f'Operational Plan returned: {p.name}',
+              [f'The Deputy GM returned Operational Plan version {plan.version} of {p.name}.', f'Reason: {note}'])
+        return plan
+    plan.status = 'ACCEPTED'
+    plan.save()
+    record(user, 'plan_approved', f'Approved Operational Plan version {plan.version}', new={'hours': plan.total}, project=p)
+    move(user, p, Stage.PROPOSAL, f'Approved Operational Plan version {plan.version}')
+    add_to_step(p, ['', f'The Deputy GM approved the Operational Plan of {p.name}. Business Development can prepare and upload the Proposal.'])
+    return plan
 
 
 @transaction.atomic
@@ -306,6 +337,8 @@ def save_submission(user, project, values):
         p.next_follow_up = day
     if p.stage == Stage.AWARD and p.proposal_submitted is not True:
         problems.append('The proposal is already with the client, so "Submitted" stays Yes.')
+    if p.stage == Stage.PROPOSAL and p.proposal_submitted and not before['submitted'] and p.proposal_review != 'APPROVED':
+        problems.append('The BD Director must approve the proposal before it is submitted to the client.')
     if problems:
         raise RuleError(*problems)
     p.save()
@@ -326,6 +359,53 @@ def past_date(text, label):
     if day > timezone.localdate():
         raise RuleError(f'{label} cannot be in the future.')
     return day
+
+
+def proposal_file(p):
+    return DocumentVersion.objects.filter(document__project=p, document__kind='PROPOSAL').order_by('-uploaded_at', '-id').first()
+
+
+@transaction.atomic
+def ask_proposal_approval(user, project):
+    p = locked(user, project, 'proposal.edit', Stage.PROPOSAL)
+    if p.proposal_review == 'WAITING':
+        raise RuleError('The proposal is already waiting for the BD Director.')
+    if p.proposal_review == 'APPROVED':
+        raise RuleError('The proposal is already approved.')
+    f = proposal_file(p)
+    if not f:
+        raise RuleError('Upload the Proposal first.')
+    p.proposal_review, p.proposal_review_note, p.proposal_reviewed_by, p.proposal_reviewed_at = 'WAITING', '', None, None
+    p.save()
+    record(user, 'proposal_sent_for_approval', 'Sent the proposal to the BD Director for approval', new={'file': f.original_name}, project=p)
+    queue('proposal_review', p, f'Proposal waiting for approval: {p.name}',
+          [f'The proposal of {p.name} ({p.client or "no client"}) is waiting for your approval.', f'File: {f.original_name} (version {f.number})'])
+
+
+@transaction.atomic
+def decide_proposal(user, project, approve, note=''):
+    p = locked(user, project, 'proposal.approve', Stage.PROPOSAL)
+    if p.proposal_review != 'WAITING':
+        raise RuleError('No proposal is waiting for a decision.')
+    note = need_text(note, 'Write why the proposal is returned.') if not approve else (note or '').strip()
+    p.proposal_review = 'APPROVED' if approve else 'RETURNED'
+    p.proposal_review_note, p.proposal_reviewed_by, p.proposal_reviewed_at = note[:2000], user, timezone.now()
+    p.save()
+    if approve:
+        record(user, 'proposal_approved', 'Approved the proposal', reason=note, project=p)
+        queue('proposal_approved', p, f'Proposal approved: {p.name}',
+              [f'The BD Director approved the proposal of {p.name}. It can be submitted to the client.'] + ([f'Note: {note}'] if note else []))
+    else:
+        record(user, 'proposal_returned', 'Returned the proposal', reason=note, project=p)
+        queue('proposal_returned', p, f'Proposal returned: {p.name}',
+              [f'The BD Director returned the proposal of {p.name}.', f'Reason: {note}', 'Upload the corrected proposal and send it for approval again.'])
+
+
+def proposal_replaced(user, p):
+    """A new proposal file during the Proposal step needs a new approval."""
+    if p.stage == Stage.PROPOSAL and p.proposal_review in ('WAITING', 'APPROVED'):
+        Project.objects.filter(pk=p.pk).update(proposal_review='', proposal_reviewed_by=None, proposal_reviewed_at=None)
+        record(user, 'proposal_review_reset', 'A new proposal file was uploaded, so it needs a new approval', project=p)
 
 
 @transaction.atomic
@@ -900,8 +980,10 @@ def save_hours(user, cells, description='', reason='', change_request=None):
             problems.append(f'{day:%a %d %b}: {F(total)} hours in total, but a day can hold {F(limit)}.')
     if problems:
         raise RuleError(*dict.fromkeys(problems))
+    changed = []  # (milestone, deliverable, role, day, hours before, hours now) for the change-request e-mail
     for mid, did, role, day, value, old in plan:
         m, before = milestones[mid], old.hours if old else None
+        changed.append((m, deliverables.get(did), role, day, before or 0, value))
         e = old or HourEntry(milestone=m, deliverable=deliverables.get(did), user=user, role=role, date=day)
         e.hours = value
         if change_request:
@@ -919,7 +1001,24 @@ def save_hours(user, cells, description='', reason='', change_request=None):
                    new={'status': 'In Progress'}, project=m.project, milestone=m)
     for m in milestones.values():
         refresh_progress(m)  # delivered deliverables earn their share by the hours spent
+    if change_request and plan:
+        tell_hours_change(user, changed, description, reason)
     return len(plan)
+
+
+def tell_hours_change(user, changed, description, reason):
+    """One e-mail per project: who changed which hours, with the description and the reason of the change request."""
+    by_project = {}
+    for item in changed:
+        by_project.setdefault(item[0].project, []).append(item)
+    for p, items in by_project.items():
+        lines = [f'Project: {p.name} ({p.code})', f'Changed by: {user}{f", {user.title}" if user.title else ""}',
+                 f'Description: {description}', f'Reason for change: {reason}', '', 'Hours:']
+        for m, d, role, day, before, value in items:
+            what = m.name + (f' / {d.name}' if d else '')
+            lines.append(f'- {day:%a %d %b %Y}, {what}, {role}: {F(before)} -> {F(value)} h')
+        new_action(p)  # its own e-mail, never merged into an earlier step e-mail
+        queue('hours_change_request', p, f'Change request in My Hours: {p.name}', lines)
 
 
 # ---------------------------------------------------------------- closeout

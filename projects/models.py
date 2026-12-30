@@ -57,8 +57,15 @@ class Project(models.Model):
     proposal_submitted = models.BooleanField('Submitted by Business Development', null=True, blank=True)
     proposal_submitted_on = models.DateField('Submission date', null=True, blank=True)
     next_follow_up = models.DateField('Next follow-up date', null=True, blank=True)
-    follow_up_reminded = models.DateField(null=True, blank=True)
-    change_request = models.TextField('Change Request', blank=True)  # free text written during Execution  # the follow-up date a reminder was already sent for
+    follow_up_reminded = models.DateField(null=True, blank=True)  # the follow-up date a reminder was already sent for
+    # The BD Director approves the proposal before it goes to the client.
+    proposal_review = models.CharField(max_length=10, blank=True, choices=[
+        ('', 'Not sent for approval'), ('WAITING', 'Waiting for the BD Director'), ('APPROVED', 'Approved by the BD Director'),
+        ('RETURNED', 'Returned by the BD Director')])
+    proposal_review_note = models.TextField(blank=True)
+    proposal_reviewed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    proposal_reviewed_at = models.DateTimeField(null=True, blank=True)
+    change_request = models.TextField('Change Request', blank=True)  # free text written during Execution
     sources = models.JSONField(default=dict, blank=True)  # field -> where the value came from
     intake_extra = models.JSONField(default=dict, blank=True)  # sections of the ClinMax intake form (sponsor, safety, questions)
 

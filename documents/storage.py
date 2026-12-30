@@ -85,4 +85,7 @@ def store(user, project, kind, upload):
         raise
     record(user, 'document_uploaded', f'Uploaded {doc.get_kind_display()}: {name}', new={'version': v.number, 'size': v.size},
            project=project, document=doc)
+    if kind == 'PROPOSAL':
+        from projects.workflow import proposal_replaced
+        proposal_replaced(user, project)
     return v

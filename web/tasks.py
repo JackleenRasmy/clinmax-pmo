@@ -16,10 +16,17 @@ def tasks(u, projects, figs):
             add(p, 0, 'Complete the intake', 'Fill in the intake details, then submit to Technical.')
         elif s == Stage.TECHNICAL and not p.technical_manager_id and may_act(u, p, 'team.assign'):
             add(p, 1, 'Assign technical team', 'The intake was submitted. Work starts when a team is assigned.')
+        elif s == Stage.TECHNICAL and p.plans.filter(status='SUBMITTED').exists():
+            if may_act(u, p, 'plan.approve'):
+                add(p, 1, 'Approve the Operational Plan', 'Approve it, or return it to Technical with the reason.')
         elif s == Stage.TECHNICAL and p.technical_manager_id and may_act(u, p, 'plan.edit'):
-            add(p, 1, 'Prepare the Operational Plan', 'Upload or type the milestones with hours per role.')
+            add(p, 1, 'Prepare the Operational Plan', 'Type the milestones with hours per role, then submit it to the Deputy GM.')
+        elif s == Stage.PROPOSAL and p.proposal_review == 'WAITING':
+            if may_act(u, p, 'proposal.approve'):
+                add(p, 3, 'Approve the Proposal', 'Approve it, or return it to Business Development with the reason.')
         elif s == Stage.PROPOSAL and may_act(u, p, 'proposal.edit'):
-            add(p, 3, 'Prepare the Financial Proposal', 'Upload or enter the proposal, then record when it was sent.')
+            add(p, 3, 'Prepare the Proposal', 'Upload the proposal and send it to the BD Director.' if p.proposal_review != 'APPROVED'
+                else 'Approved. Record when it was submitted to the client.')
         elif s == Stage.AWARD and may_act(u, p, 'proposal.decide'):
             add(p, 4, 'Record client decision', 'Record whether the client awarded the project, and the date.')
         elif s in (Stage.BASELINE, Stage.EXECUTION):

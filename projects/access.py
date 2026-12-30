@@ -43,7 +43,7 @@ def may_act(user, project, perm):
     if user.has('projects.view_all') or user.has('projects.view_submitted') or is_assigned(user, project):
         return True
     if user.has('projects.view_financial') and project.stage >= Stage.PROPOSAL:
-        return perm.split('.')[0] in ('finance', 'closeout')
+        return perm.split('.')[0] in ('finance', 'closeout', 'proposal')
     return perm == 'team.assign'
 
 

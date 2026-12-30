@@ -56,11 +56,20 @@ class Hours(Base):
         W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '5'}, 'Fix the entry', 'Typo', True)
         e = HourEntry.objects.get()
         self.assertEqual((e.hours, e.change_request, e.description), (Decimal('5'), True, 'Fix the entry'))
+        from core.models import Notification
+        n = Notification.objects.get(event='hours_change_request')
+        for who in ('tm', 'gm', 'pmo', 'bdd'):
+            self.assertIn(f'{who}@example.test', n.recipients)
+        self.assertNotIn('mem@example.test', n.recipients)
+        for text in ('Description: Fix the entry', 'Reason for change: Typo', '6 -> 5 h'):
+            self.assertIn(text, n.body)
 
     def test_change_request_no_ignores_its_texts(self):
         W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '6'}, 'Text', 'Why', False)
         e = HourEntry.objects.get()
         self.assertEqual((e.change_request, e.description), (False, ''))
+        from core.models import Notification
+        self.assertFalse(Notification.objects.filter(event='hours_change_request').exists())  # only a change request is e-mailed
         with self.assertRaisesRegex(RuleError, 'Change request: Yes'):
             W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '4'}, 'Text', 'Why', False)
 

@@ -23,7 +23,7 @@ from projects.models import TEAM, Project, Stage
 from .. import route
 from .base import act, project_for, report
 
-PERMS = ['intake.edit', 'intake.submit', 'team.assign', 'plan.edit', 'proposal.edit', 'proposal.decide',
+PERMS = ['intake.edit', 'intake.submit', 'team.assign', 'plan.edit', 'plan.approve', 'proposal.edit', 'proposal.decide', 'proposal.approve',
          'baseline.edit', 'baseline.approve', 'milestone.update', 'closeout.start', 'closeout.technical',
          'closeout.financial', 'project.close', 'project.hold', 'finance.edit']
 INTAKE = [('interaction_date', 'Date'), ('client', 'Client'), ('client_rep', 'Client representative'),
@@ -31,6 +31,14 @@ INTAKE = [('interaction_date', 'Date'), ('client', 'Client'), ('client_rep', 'Cl
 RFB = [('scope', 'Scope'), ('department', 'Department'), ('deliverables', 'Deliverable'), ('requirements', 'Requirements'),
        ('rfb_due', 'Due date'), ('notes', 'Notes')]
 FIELDS = [k for k, _ in INTAKE + RFB if k != 'department'] + ['rfb_requested']
+
+
+def now_with(p):
+    if p.stage == Stage.TECHNICAL and p.plans.filter(status='SUBMITTED').exists():
+        return 'Deputy GM'
+    if p.stage == Stage.PROPOSAL and p.proposal_review == 'WAITING':
+        return 'BD Director'
+    return TEAM[p.stage]
 
 
 def line_groups(lines, u):
@@ -106,7 +114,7 @@ def page(request, p, tab=None, override=None):
     ctx = {'p': p, 'tab': tab, 'fig': fig, 'cells': route.cells(p, fig, tab if isinstance(tab, int) else None),
            'checks': W.checks(p) if p.status != Project.Status.NOT_AWARDED else [],
            'pending': p.baselines.filter(status__in=('DRAFT', 'SUBMITTED')).first() if p.stage >= Stage.BASELINE else None,
-           'now_with': TEAM[p.stage], 'can': can, 'money': money, 'stages': route.NAMES, 'today': timezone.localdate(),
+           'now_with': now_with(p), 'can': can, 'money': money, 'stages': route.NAMES, 'today': timezone.localdate(),
            'open': p.status == Project.Status.ACTIVE and p.stage < Stage.CLOSED, 'next_name': route.NAMES[route.next_stage(p.stage)] if route.next_stage(p.stage) is not None else ''}
     if tab == 'files':
         docs = Document.objects.filter(project=p).prefetch_related('versions__uploaded_by')
@@ -124,6 +132,7 @@ def page(request, p, tab=None, override=None):
     if tab == 1:
         plans = list(p.plans.prefetch_related('lines'))
         draft = next((x for x in plans if x.status == 'DRAFT'), None)
+        ctx['waiting_plan'] = next((x for x in plans if x.status == 'SUBMITTED'), None)
         shown = draft or next((x for x in plans if x.status in ('SUBMITTED', 'ACCEPTED')), None) or (plans[0] if plans else None)
         ctx.update(plans=plans, plan=shown, draft=draft,
                    rows=override if override is not None else line_rows(shown.lines.all() if shown else []),
@@ -227,7 +236,12 @@ def do(request, pk, action):
     here = lambda tab: f'{back}?tab={tab}'
     simple = {
         'intake_submit': (W.submit_intake, (), 'Submitted to Technical. They have been notified.', 1),
-        'plan_submit': (W.submit_plan, (), 'Plan submitted to Business Development.', 2),
+        'plan_submit': (W.submit_plan, (), 'Plan submitted to the Deputy GM for approval.', 1),
+        'plan_approve': (W.decide_plan, (True,), 'Plan approved. The project moved to Proposal.', 3),
+        'plan_return': (W.decide_plan, (False, P.get('note')), 'Plan returned to Technical.', 1),
+        'proposal_ask': (W.ask_proposal_approval, (), 'Proposal sent to the BD Director for approval.', 3),
+        'proposal_approve': (W.decide_proposal, (True, P.get('note')), 'Proposal approved.', 3),
+        'proposal_return': (W.decide_proposal, (False, P.get('note')), 'Proposal returned to Business Development.', 3),
         'proposal_send': (W.send_proposal, (), 'Proposal submitted. The project moved to Award.', 4),
         'submission': (W.save_submission, ({k: P.get(k, '') for k in ('submitted', 'submitted_on', 'next_follow_up') if k in P},), 'Saved.', None),
         'decide': (W.decide, (P.get('decision'), P.get('date'), P.get('reference'), P.get('amount'), P.get('reason')), 'Client decision recorded.', None),

@@ -160,6 +160,7 @@ class PlanAttachment(Base):
         self.assertNotContains(page, 'Uploaded values confirmed')
         W.save_plan(self.tech, p, rows(('Set-up', '', 6, 'Data Manager', 30)))
         W.submit_plan(self.tech, p)
+        W.decide_plan(self.gm, p, True)
         self.assertEqual(p.plans.get(status='ACCEPTED').document_id, v.pk)  # the plan keeps a link to the attached file
         self.assertEqual(self.client.get(f'/projects/{p.pk}/files/{v.pk}/').status_code, 200)
 
@@ -425,6 +426,9 @@ class ProposalFollowUp(Base):
         with self.assertRaisesRegex(RuleError, 'Submitted by Business Development'):
             W.send_proposal(self.bd, p)
         today = timezone.localdate()
+        r = self.client.post(f'/projects/{p.pk}/do/submission/', {'submitted': 'yes', 'submitted_on': today.isoformat()}, follow=True)
+        self.assertContains(r, 'The BD Director must approve the proposal')  # not before the approval
+        self.approve_proposal(p)
         self.client.post(f'/projects/{p.pk}/do/submission/', {'submitted': 'yes', 'submitted_on': today.isoformat(),
                                                              'next_follow_up': (today + timedelta(days=3)).isoformat()})
         p = self.refresh(p)
