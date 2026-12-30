@@ -21,7 +21,7 @@ from core.notify import add_to_step, new_action, queue, queue_to, step_done
 from documents.models import Document, DocumentVersion
 from execution.metrics import for_project
 from execution.models import Allocation, Deliverable, HourEntry, Milestone, progress_of
-from finance.models import OtherCost, Proposal, ProposalLine, Rate
+from finance.models import OtherCost, Proposal, ProposalLine
 from planning import lines as L
 from planning.models import Plan, PlanLine
 
@@ -52,13 +52,13 @@ def locked(user, project, perm, *stages, held=False):
 
 
 def move(user, p, stage, summary, reason=''):
-    old = p.stage_name
+    old, was = p.stage_name, p.stage
     forward = stage > p.stage
     p.stage = stage
     p.save()
     record(user, 'stage_changed', summary, old={'stage': old}, new={'stage': p.stage_name}, reason=reason, project=p)
     if forward:
-        step_done(user, p, f'step_{stage - 1}', old, p.stage_name if p.stage < Stage.CLOSED else 'none, the project is closed')
+        step_done(user, p, f'step_{was}', old, p.stage_name if p.stage < Stage.CLOSED else 'none, the project is closed')
 
 
 def checks(p):
@@ -73,8 +73,6 @@ def checks(p):
         rows = list(plan.lines.all()) if plan else []
         return [(bool(p.technical_manager_id), 'Team assigned'),
                 (bool(rows) and not L.plan_gaps(rows), 'Every milestone has a timeline and hours per role')]
-    if s == Stage.PLAN_CHECK:
-        return [(True, 'Plan submitted by Technical'), (False, 'Plan accepted by BD')]
     if s == Stage.PROPOSAL:
         return [(p.proposal_submitted is True, 'Submitted by Business Development'),
                 (bool(p.proposal_submitted_on), 'Submission date recorded')]
@@ -85,7 +83,7 @@ def checks(p):
         rows = list(b.lines.all()) if b else []
         return [(bool(rows) and not L.gaps(rows), 'Hours and dates complete'),
                 (bool(rows) and all(r.user_id for r in rows), 'Every role has a person'),
-                (bool(b and b.status == 'SUBMITTED'), 'Submitted for approval'), (False, 'Approved by the Deputy GM')]
+                (bool(b and b.status == 'SUBMITTED'), 'Submitted for approval'), (False, 'Approved by the Technical Manager')]
     if s == Stage.EXECUTION:
         return [(m.done, f'{m.name}: {m.get_status_display().lower()}') for m in p.milestones.filter(active=True)]
     if s == Stage.CLOSEOUT:
@@ -187,7 +185,7 @@ def submit_intake(user, project):
 # ---------------------------------------------------------------- technical
 @transaction.atomic
 def assign_team(user, project, manager_id, member_ids):
-    p = locked(user, project, 'team.assign', Stage.TECHNICAL, Stage.PLAN_CHECK, Stage.PROPOSAL, Stage.AWARD,
+    p = locked(user, project, 'team.assign', Stage.TECHNICAL, Stage.PROPOSAL, Stage.AWARD,
                Stage.BASELINE, Stage.EXECUTION)
     manager = User.objects.filter(pk=manager_id or 0, is_active=True).first()
     if not manager or not manager.has('plan.edit'):
@@ -236,43 +234,21 @@ def save_plan(user, project, rows, document=None):
 @transaction.atomic
 def submit_plan(user, project):
     p = locked(user, project, 'plan.edit', Stage.TECHNICAL)
+    plan = p.plans.filter(status='DRAFT').first()
+    problems = ([] if p.technical_manager_id else ['Choose the technical manager and press "Save team".'])
+    problems += L.plan_gaps(list(plan.lines.all()) if plan else [])  # say exactly what is missing, row by row
+    if problems:
+        raise RuleError(*problems)
     enforce(p)
-    plan = p.plans.get(status='DRAFT')
-    plan.status = 'SUBMITTED'
+    plan.status = 'ACCEPTED'  # no Plan Check step: the submitted plan goes straight to the Proposal
     attached = DocumentVersion.objects.filter(document__project=p, document__kind='PLAN').order_by('-uploaded_at', '-id').first()
     if attached:
         plan.document = attached
     plan.save()
-    move(user, p, Stage.PLAN_CHECK, f'Submitted Operational Plan version {plan.version}')
-    add_to_step(p, ['', f'The Operational Plan of {p.name} is ready for review by Business Development.'])
+    move(user, p, Stage.PROPOSAL, f'Submitted Operational Plan version {plan.version}')
+    add_to_step(p, ['', f'The Operational Plan of {p.name} is ready. Business Development can prepare and upload the Proposal.'])
 
 
-@transaction.atomic
-def accept_plan(user, project):
-    p = locked(user, project, 'plan.review', Stage.PLAN_CHECK)
-    plan = p.plans.get(status='SUBMITTED')
-    plan.status = 'ACCEPTED'
-    plan.save()
-    move(user, p, Stage.PROPOSAL, f'Accepted Operational Plan version {plan.version}')
-
-
-@transaction.atomic
-def return_plan(user, project, reason):
-    p = locked(user, project, 'plan.review', Stage.PLAN_CHECK)
-    reason = need_text(reason, 'Write why the plan goes back.')
-    plan = p.plans.get(status='SUBMITTED')
-    plan.status, plan.return_reason = 'RETURNED', reason
-    plan.save()
-    copy = Plan.objects.create(project=p, version=next_version(p.plans), created_by=plan.created_by, document=plan.document)
-    for r in list(plan.lines.all()):
-        r.pk, r.id, r.plan = None, None, copy
-        r._state.adding = True
-        r.save()
-    move(user, p, Stage.TECHNICAL, f'Sent Operational Plan version {plan.version} back', reason)
-    queue('plan_returned', p, f'Operational Plan returned: {p.name}', [f'The Operational Plan of {p.name} was returned.', f'Reason: {reason}'])
-
-
-# ---------------------------------------------------------------- proposal and award
 @transaction.atomic
 def save_proposal(user, project, data, rows, document=None):
     p = locked(user, project, 'proposal.edit', Stage.PROPOSAL, Stage.AWARD)
@@ -558,9 +534,17 @@ def submit_baseline(user, project, reason=''):
           [f'Baseline version {b.version} of {p.name} is waiting for your decision.', f'Total hours: {F(b.total)}', f'Reason: {b.reason}'])
 
 
+def may_approve(user, p):
+    """The project's own technical manager approves its baselines; Admin and the Deputy GM (full access) may too."""
+    return user.has('baseline.approve') and (user.pk == p.technical_manager_id
+                                              or user.roles.filter(code__in=('admin', 'deputy_gm')).exists())
+
+
 @transaction.atomic
 def decide_baseline(user, project, approve, note=''):
     p = locked(user, project, 'baseline.approve', Stage.BASELINE, Stage.EXECUTION)
+    if not may_approve(user, p):
+        raise AccessDenied("Only the project's technical manager approves the baseline.")
     b = p.baselines.filter(status='SUBMITTED').first()
     if not b:
         raise RuleError('No baseline is waiting for a decision.')
@@ -855,8 +839,9 @@ def reopen_milestone(user, project, pk, reason):
 
 
 @transaction.atomic
-def save_hours(user, cells, description='', reason=''):
+def save_hours(user, cells, description='', reason='', change_request=None):
     """cells: {(milestone id, deliverable id or None, role, date): typed text}; (milestone id, role, date) is also accepted.
+    change_request: the Yes/No on My Hours; None means Yes when a reason is given.
     Saves everything or nothing. Returns the number of changes."""
     if not user.has('hours.log'):
         raise AccessDenied('Your role does not record hours.')
@@ -869,8 +854,18 @@ def save_hours(user, cells, description='', reason=''):
         old = HourEntry.objects.filter(milestone=mid, deliverable=did, user=user, role=role, date=day).first()
         if value != (old.hours if old else 0):
             plan.append((mid, did, role, day, value, old))
-    if any(old and old.hours for *_, old in plan) and not (reason or '').strip():
-        problems.append('You changed hours that were already saved. Write the reason for the change.')
+    description, reason = (description or '').strip(), (reason or '').strip()
+    if change_request is None:
+        change_request = bool(reason)
+    if not change_request:
+        description = reason = ''  # these belong to a change request only
+    if plan and change_request:
+        if not description:
+            problems.append('Change request: write the description.')
+        if not reason:
+            problems.append('Change request: write the reason for the change.')
+    elif any(old and old.hours for *_, old in plan):
+        problems.append('You changed hours that were already saved. Choose "Change request: Yes" and write the description and the reason.')
     milestones, deliverables = {}, {}
     for mid, did, role, day, value, old in plan:
         if mid not in milestones:
@@ -909,13 +904,14 @@ def save_hours(user, cells, description='', reason=''):
         m, before = milestones[mid], old.hours if old else None
         e = old or HourEntry(milestone=m, deliverable=deliverables.get(did), user=user, role=role, date=day)
         e.hours = value
-        if description:
-            e.description = description.strip()[:300]
+        if change_request:
+            e.description, e.change_request = description[:300], True
         e.save()
         record(user, 'hours_changed' if old else 'hours_recorded', f'{"Changed" if old else "Recorded"} working hours: {m.name}',
                old={'hours': before} if old else None,
-               new={'hours': value, 'date': day, 'role': role, **({'deliverable': deliverables[did].name} if did else {})},
-               reason=reason if old else '', project=m.project, milestone=m)
+               new={'hours': value, 'date': day, 'role': role, **({'deliverable': deliverables[did].name} if did else {}),
+                    **({'change request': description} if change_request else {})},
+               reason=reason, project=m.project, milestone=m)
         if m.status == 'NOT_STARTED' and value:
             m.status = 'IN_PROGRESS'
             m.save()
@@ -969,15 +965,11 @@ def close_financial(user, project, ticks, status):
         raise RuleError('The financial closeout is already complete.')
     ticked(FINANCIAL, ticks)
     status = need_text(status, 'Write the final financial status.')
-    from finance.costs import for_projects
-    cost = for_projects([p])[p.pk]
-    if cost.no_rate:
-        raise RuleError('These roles have no rate yet: ' + ', '.join(sorted(cost.no_rate)) + '. Add the rates first.')
     c.financial_by, c.financial_at, c.financial_status = user, timezone.now(), status[:200]
     c.save()
     record(user, 'closeout_financial', 'Completed the financial closeout', project=p)
     record(user, 'final_cost', 'Final financial status', has_money=True, project=p,
-           new={'approved': p.approved_amount, 'actual': cost.total, 'status': c.financial_status})
+           new={'approved': p.approved_amount, 'status': c.financial_status})
 
 
 @transaction.atomic
@@ -1016,22 +1008,3 @@ def add_cost(user, project, label, amount, day):
     c = OtherCost.objects.create(project=p, label=need_text(label, 'Write what the cost is for.')[:150], amount=value,
                                  date=past_date(day, 'Cost date'), created_by=user)
     record(user, 'cost_added', f'Added a cost: {c.label}', new={'amount': value, 'date': c.date}, project=p, has_money=True)
-
-
-@transaction.atomic
-def set_rate(user, role, amount, valid_from):
-    if not user.has('finance.edit'):
-        raise AccessDenied('Your role does not allow changing rates.')
-    role, problems = need_text(role, 'Write the role.')[:80], []
-    value, day = L.number(amount, 'Rate', problems, 99999999), L.date(valid_from, 'Valid from', problems)
-    if problems or not value or not day:
-        raise RuleError(*(problems or ['Write the rate and the date it starts.']))
-    old = Rate.objects.filter(role__iexact=role, valid_from=day).first()
-    before = old.amount if old else None
-    if old:
-        old.amount = value
-        old.save()
-    else:
-        Rate.objects.create(role=role, amount=value, valid_from=day)
-    record(user, 'rate_changed', f'Set the rate of {role}', old={'rate': before} if old else None,
-           new={'rate': value, 'from': day}, has_money=True)

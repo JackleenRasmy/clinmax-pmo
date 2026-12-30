@@ -4,7 +4,6 @@ from decimal import Decimal
 from core.errors import AccessDenied, RuleError
 from execution.metrics import for_project
 from execution.models import HourEntry
-from finance.costs import for_projects as costs
 from projects import workflow as W
 from projects.models import Stage
 
@@ -52,8 +51,18 @@ class Hours(Base):
         self.save(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '6'})
         with self.assertRaisesRegex(RuleError, 'reason'):
             self.save(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '5'})
-        self.save(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '5'}, reason='Typo')
-        self.assertEqual(HourEntry.objects.get().hours, Decimal('5'))
+        with self.assertRaisesRegex(RuleError, 'description'):
+            self.save(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '5'}, reason='Typo')
+        W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '5'}, 'Fix the entry', 'Typo', True)
+        e = HourEntry.objects.get()
+        self.assertEqual((e.hours, e.change_request, e.description), (Decimal('5'), True, 'Fix the entry'))
+
+    def test_change_request_no_ignores_its_texts(self):
+        W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '6'}, 'Text', 'Why', False)
+        e = HourEntry.objects.get()
+        self.assertEqual((e.change_request, e.description), (False, ''))
+        with self.assertRaisesRegex(RuleError, 'Change request: Yes'):
+            W.save_hours(self.mem, {(self.m.pk, 'Data Entry', self.day(1)): '4'}, 'Text', 'Why', False)
 
     def test_completed_milestone_locks_hours(self):
         self.work(self.p, self.m)
@@ -98,17 +107,6 @@ class Hours(Base):
         self.save(self.tech, {(self.m.pk, 'Data Manager', self.day(1)): '2'})
         W.complete_milestone(self.tm, self.p, self.m.pk, self.day(0).isoformat())
         self.assertFalse(self.m.deliverables.filter(done=False).exists())  # completing delivers everything
-
-    def test_cost_uses_rate_of_the_day_plus_other_costs(self):
-        W.set_rate(self.fin, 'Data Entry', '10', (self.day(30)).isoformat())
-        W.set_rate(self.fin, 'Data Entry', '20', (self.day(1)).isoformat())
-        self.save(self.mem, {(self.m.pk, 'Data Entry', self.day(2)): '5', (self.m.pk, 'Data Entry', self.day(1)): '5'})
-        W.add_cost(self.fin, self.p, 'Courier', '25', self.day(0).isoformat())
-        c = costs([self.p])[self.p.pk]
-        self.assertEqual(c.total, Decimal('175'))  # 5x10 + 5x20 + 25
-        with self.assertRaises(AccessDenied):
-            W.set_rate(self.tm, 'Data Entry', '1', self.day(0).isoformat())
-
 
 class HoursPerDeliverable(Base):
     def test_each_deliverable_has_its_own_line_and_left_hours(self):

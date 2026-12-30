@@ -18,7 +18,7 @@ class Stage(models.IntegerChoices):
 
 
 # Who holds the project at each stage.
-TEAM = ['Business Dev', 'Technical', 'Business Dev', 'Business Dev', 'Business Dev', 'Deputy GM', 'Technical',
+TEAM = ['Business Dev', 'Technical', 'Business Dev', 'Business Dev', 'Business Dev', 'PMO', 'Technical',
         'Technical, Finance', 'PMO']
 
 

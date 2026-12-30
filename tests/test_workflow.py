@@ -34,10 +34,8 @@ class Lifecycle(Base):
         with self.assertRaisesRegex(RuleError, 'Financial closeout'):
             W.close_project(self.pmo, p)
         with self.assertRaisesRegex(RuleError, 'Confirm every point'):
-            self.rates()
             W.close_financial(self.fin, p, {'hours'}, 'Paid')
-        self.rates()
-        W.close_financial(self.fin, p, {'hours', 'costs', 'reconciled'}, 'Invoiced and paid')
+        W.close_financial(self.fin, p, {'hours', 'reconciled'}, 'Invoiced and paid')
         W.close_project(self.pmo, p)
         p = self.refresh(p)
         self.assertEqual(p.stage, Stage.CLOSED)
@@ -84,7 +82,7 @@ class Rules(Base):
     def test_action_in_wrong_stage_is_refused(self):
         p = self.to_stage(Stage.TECHNICAL)
         with self.assertRaisesRegex(RuleError, 'not possible'):
-            W.accept_plan(self.bd, p)
+            W.send_proposal(self.bd, p)
         with self.assertRaises(RuleError):
             W.decide(self.bd, p, 'yes', self.day(0).isoformat(), 'WO-9')
 
@@ -112,15 +110,11 @@ class Rules(Base):
         with self.assertRaises(RuleError):
             W.save_submission(self.bd, p, {'next_follow_up': self.day(-5).isoformat()})
 
-    def test_returned_plan_goes_back_with_reason(self):
-        p = self.to_stage(Stage.PLAN_CHECK)
-        with self.assertRaisesRegex(RuleError, 'why'):
-            W.return_plan(self.bd, p, '')
-        W.return_plan(self.bd, p, 'Hours too low')
-        p = self.refresh(p)
-        self.assertEqual(p.stage, Stage.TECHNICAL)
-        self.assertEqual(p.plans.get(status='DRAFT').version, 2)
-        self.assertEqual(p.plans.get(status='DRAFT').lines.count(), 3)
+    def test_submitted_plan_goes_straight_to_proposal(self):
+        p = self.to_stage(Stage.PROPOSAL)
+        self.assertEqual(p.plans.get().status, 'ACCEPTED')  # no Plan Check step
+        self.assertTrue(Notification.objects.filter(project=p, event='step_1').exists())
+        self.assertFalse(Notification.objects.filter(project=p, event='step_2').exists())
 
     def test_plan_rows_are_validated(self):
         p = self.to_stage(Stage.TECHNICAL)
@@ -306,6 +300,23 @@ class Rules(Base):
         self.assertTrue(AuditEvent.objects.filter(action='change_request_saved', project=p).exists())
         with self.assertRaises(AccessDenied):
             W.save_change_request(self.mem, p, 'x')
+
+    def test_project_technical_manager_approves_the_baseline(self):
+        from .helpers import person
+        p = self.to_stage(Stage.BASELINE)
+        b = p.baselines.get(status='DRAFT')
+        data = [{'mid': '', 'milestone': r.milestone_name, 'start': r.start.isoformat(), 'due': r.due.isoformat(), 'deliverable': r.deliverable,
+                 'role': r.role, 'hours': str(r.hours), 'user': str(self.tech.pk), 'source': ''} for r in b.lines.all()]
+        W.save_baseline(self.pmo, p, data)  # PMO prepares
+        W.submit_baseline(self.pmo, p)
+        mail = Notification.objects.filter(project=p, event='baseline_submitted').first()
+        self.assertIn(self.tm.email.lower(), mail.recipients)  # the request goes to the project's technical manager
+        other = person('tm2', 'technical_manager', title='Technical Manager')
+        W.assign_team(self.tm, p, self.tm.pk, [self.tech.pk, self.mem.pk, self.fin.pk, other.pk])
+        with self.assertRaisesRegex(AccessDenied, "project's technical manager"):
+            W.decide_baseline(other, p, True)  # a technical manager, but not this project's
+        W.decide_baseline(self.tm, p, True)
+        self.assertEqual(self.refresh(p).stage, Stage.EXECUTION)
 
     def test_reopen_needs_reason_and_recomplete_sends_new_email(self):
         p = self.to_stage(Stage.EXECUTION)

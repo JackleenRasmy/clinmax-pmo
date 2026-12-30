@@ -1,7 +1,13 @@
 """Builds the route rows: one station per stage, in the states the approved design uses."""
 from projects.models import TEAM, Project, Stage
 
-NAMES = [s.label for s in Stage]
+NAMES = [s.label for s in Stage]  # indexed by stage number (Plan Check keeps its number, but is no longer used)
+SHOWN = [s.value for s in Stage if s != Stage.PLAN_CHECK]  # the stations on the route
+
+
+def next_stage(s):
+    """The stage after s on the route (Technical Review goes straight to Proposal)."""
+    return SHOWN[SHOWN.index(s) + 1] if s in SHOWN and s != SHOWN[-1] else None
 
 
 def state(p, fig):
@@ -26,8 +32,6 @@ def waiting(p, fig):
         return 'Intake being prepared'
     if s == Stage.TECHNICAL:
         return 'Team not assigned' if not p.technical_manager_id else 'Operational Plan in preparation'
-    if s == Stage.PLAN_CHECK:
-        return 'Plan waiting for review'
     if s == Stage.PROPOSAL:
         return 'Proposal in preparation'
     if s == Stage.AWARD:
@@ -52,7 +56,8 @@ def cells(p, fig, selected=None):
     """[{state, title, left, right, idx, link}] for the nine stations of one project."""
     st, end = state(p, fig), 4 if p.status == Project.Status.NOT_AWARDED else 8
     out = []
-    for i, name in enumerate(NAMES):
+    for i in SHOWN:
+        name = NAMES[i]
         if p.status == Project.Status.NOT_AWARDED and i == 4:
             c, t = 'na', 'Not awarded'
         elif i < p.stage or p.stage == Stage.CLOSED:
@@ -69,5 +74,5 @@ def cells(p, fig, selected=None):
 
 
 def header(counts):
-    return [{'idx': i, 'name': n, 'team': TEAM[i], 'count': counts.get(i, 0), 'left': 'x' if i == 0 else 'm',
-             'right': 'x' if i == 8 else 'm'} for i, n in enumerate(NAMES)]
+    return [{'idx': i, 'name': NAMES[i], 'team': TEAM[i], 'count': counts.get(i, 0), 'left': 'x' if i == 0 else 'm',
+             'right': 'x' if i == 8 else 'm'} for i in SHOWN]

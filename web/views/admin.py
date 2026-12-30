@@ -15,7 +15,6 @@ from core.audit import changes, record
 from core.errors import RuleError
 from core.models import AuditEvent, Notification, NotificationRule, Settings
 from core.notify import account_email, requeue, send_due
-from finance.models import Rate
 from projects import workflow as W
 from projects.access import visible
 
@@ -226,14 +225,3 @@ def audit(request):
         'projects': visible(u).order_by('name'), 'actions': AuditEvent.objects.values_list('action', flat=True).distinct().order_by('action'),
         'users': User.objects.order_by('username').values_list('username', flat=True) if u.has('names.view') else [],
         'g': g})
-
-
-@needs('finance.edit')
-def rates(request):
-    if request.method == 'POST':
-        act(request, W.set_rate, request.POST.get('role'), request.POST.get('amount'), request.POST.get('valid_from'), done='Rate saved.')
-        return redirect('/rates/')
-    from execution.models import Allocation
-    roles = sorted(set(Allocation.objects.values_list('role', flat=True)) | set(Rate.objects.values_list('role', flat=True)))
-    have = {r.casefold() for r in Rate.objects.values_list('role', flat=True)}
-    return render(request, 'web/rates.html', {'rates': Rate.objects.all(), 'missing': [r for r in roles if r.casefold() not in have], 'roles': roles})

@@ -12,7 +12,7 @@ from projects.models import Project, Stage
 from .helpers import FIRST, Base, rows
 from .files import docx_bytes, pdf_bytes, xlsx_bytes
 
-PAGES = ['/', '/dashboard/', '/hours/', '/reports/', '/notifications/', '/audit/', '/rates/', '/admin/users/', '/admin/settings/',
+PAGES = ['/', '/dashboard/', '/hours/', '/reports/', '/notifications/', '/audit/', '/admin/users/', '/admin/settings/',
          '/search/?q=asthma', '/admin/users/new/']
 
 
@@ -21,7 +21,6 @@ class Pages(Base):
         self.p = self.to_stage(Stage.EXECUTION)
         m = self.p.milestones.get(name='Set-up')
         W.save_hours(self.mem, {(m.pk, 'Data Entry', self.day(1)): '6'})
-        W.set_rate(self.fin, 'Data Entry', '18', self.day(60).isoformat())
         self.q = W.create_project(self.bd, 'Diabetes study', 'Horus')
 
     def login(self, u):
@@ -105,12 +104,19 @@ class Pages(Base):
         self.assertContains(r, 'Saved')
         self.assertEqual(HourEntry.objects.filter(user=self.mem).count(), 2)
         self.assertEqual(HourEntry.objects.get(user=self.mem, date=self.day(2)).deliverable, d)  # saved on the deliverable
+        self.assertIn('data-when="change_request=yes" hidden', page)  # Description and Reason show only for Yes
+        r = self.client.post('/hours/', {key: '3', 'week': self.day(2).isoformat(), 'change_request': 'yes',
+                                         'description': 'Re-entry', 'reason': 'Typo'}, follow=True)
+        self.assertContains(r, 'Saved')
+        self.assertTrue(HourEntry.objects.get(user=self.mem, date=self.day(2)).change_request)
 
     def test_intake_file_is_only_attached_and_new_project_flow(self):
         self.login(self.bd)
-        r = self.client.post('/projects/new/', {'name': 'Nutrition cohort', 'client': 'Sinai Foods', 'file': SimpleUploadedFile('brief.docx', docx_bytes())})
+        self.assertNotContains(self.client.get('/'), 'Intake document')  # the navigator form asks for name and client only
+        r = self.client.post('/projects/new/', {'name': 'Nutrition cohort', 'client': 'Sinai Foods'})
         q = Project.objects.get(name='Nutrition cohort')
         self.assertEqual(r['Location'], f'/projects/{q.pk}/?tab=0')  # no review page
+        self.client.post(f'/projects/{q.pk}/do/intake_save/', {'file': SimpleUploadedFile('brief.docx', docx_bytes())})  # attached on the tab
         v = q.documents.get(kind='INTAKE').versions.get()
         self.assertIsNone(v.extracted)
         self.assertEqual((q.objective, q.scope), ('', ''))  # nothing taken from the file
@@ -154,7 +160,7 @@ class PlanAttachment(Base):
         self.assertNotContains(page, 'Uploaded values confirmed')
         W.save_plan(self.tech, p, rows(('Set-up', '', 6, 'Data Manager', 30)))
         W.submit_plan(self.tech, p)
-        self.assertEqual(p.plans.get(status='SUBMITTED').document_id, v.pk)  # the plan keeps a link to the attached file
+        self.assertEqual(p.plans.get(status='ACCEPTED').document_id, v.pk)  # the plan keeps a link to the attached file
         self.assertEqual(self.client.get(f'/projects/{p.pk}/files/{v.pk}/').status_code, 200)
 
 
@@ -260,8 +266,7 @@ class CloseoutAttachment(Base):
         self.assertEqual(self.client.get(f'/projects/{p.pk}/files/{fin_file.pk}/').status_code, 404)
         self.assertEqual(self.client.post(f'/projects/{p.pk}/upload/', {'kind': 'CLOSEFIN', 'file': SimpleUploadedFile('x.pdf', pdf_bytes())}).status_code, 404)
         W.close_technical(self.tech, p, {'milestones', 'deliverables', 'documents'})
-        self.rates()
-        W.close_financial(self.fin, p, {'hours', 'costs', 'reconciled'}, 'Paid')
+        W.close_financial(self.fin, p, {'hours', 'reconciled'}, 'Paid')
         W.close_project(self.pmo, p)
         self.client.force_login(self.tech)
         r = self.client.post(f'/projects/{p.pk}/upload/', {'kind': 'CLOSEOUT', 'file': SimpleUploadedFile('late.pdf', pdf_bytes())}, follow=True)
@@ -297,8 +302,7 @@ class ExecutionTable(Base):
             W.complete_milestone(self.tm, p, m.pk, self.day(0).isoformat())
         W.start_closeout(self.tm, p)
         W.close_technical(self.tech, p, {'milestones', 'deliverables', 'documents'})
-        self.rates()
-        W.close_financial(self.fin, p, {'hours', 'costs', 'reconciled'}, 'Paid')
+        W.close_financial(self.fin, p, {'hours', 'reconciled'}, 'Paid')
         W.close_project(self.pmo, p)
         page = self.client.get(f'/projects/{p.pk}/?tab=6').content.decode()
         self.assertNotIn('The project is heading', page)
@@ -358,7 +362,7 @@ class DeputyGMAccess(Base):
         from accounts.models import Role
         from accounts.permissions import ALL
         self.assertEqual(sorted(self.gm.permission_codes), sorted(ALL))
-        for url in ('/admin/users/', '/audit/', '/admin/settings/', '/notifications/', '/rates/'):
+        for url in ('/admin/users/', '/audit/', '/admin/settings/', '/notifications/'):
             self.client.force_login(self.gm)
             self.assertEqual(self.client.get(url).status_code, 200, url)
         from core.audit import record
@@ -389,21 +393,21 @@ class FirstInteraction(Base):
         self.assertTrue(p.documents.filter(kind='INTAKE', versions__isnull=False).exists())
 
 
-class PlanCheckTab(Base):
-    def test_plan_check_shows_only_the_proposal_upload(self):
+class ProposalUpload(Base):
+    def test_proposal_step_has_the_upload_and_no_plan_check(self):
         from tests.files import pdf_bytes
-        p = self.to_stage(Stage.PLAN_CHECK)
+        p = self.to_stage(Stage.PROPOSAL)
         self.client.force_login(self.bd)
-        page = self.client.get(f'/projects/{p.pk}/?tab=2').content.decode()
+        page = self.client.get(f'/projects/{p.pk}/?tab=3').content.decode()
         self.assertIn('Upload the Proposal', page)
-        self.assertNotIn('Plan versions', page)
-        self.assertNotIn('<th>Deliverable</th>', page)
+        self.assertNotIn('Plan Check', page)  # not on the route any more
+        self.assertIn('Proposal', self.client.get(f'/projects/{p.pk}/?tab=2').content.decode())  # an old link opens the Proposal
         f = SimpleUploadedFile('proposal.pdf', pdf_bytes(), 'application/pdf')
         r = self.client.post(f'/projects/{p.pk}/upload/', {'kind': 'PROPOSAL', 'file': f})
-        self.assertEqual(r['Location'], f'/projects/{p.pk}/?tab=2')
-        self.assertIn('proposal.pdf', self.client.get(f'/projects/{p.pk}/?tab=2').content.decode())
+        self.assertEqual(r['Location'], f'/projects/{p.pk}/?tab=3')
+        self.assertIn('proposal.pdf', self.client.get(f'/projects/{p.pk}/?tab=3').content.decode())
         self.client.force_login(self.tech)  # no money role: no proposal files
-        self.assertNotIn('proposal.pdf', self.client.get(f'/projects/{p.pk}/?tab=2').content.decode())
+        self.assertNotIn('proposal.pdf', self.client.get(f'/projects/{p.pk}/?tab=3').content.decode())
 
 
 class ProposalFollowUp(Base):
@@ -459,9 +463,9 @@ class RevisionDraftVisible(Base):
         self.client.post(f'/projects/{p.pk}/do/baseline_submit/')
         self.assertEqual(p.baselines.get(version=2).status, 'SUBMITTED')
         n = Notification.objects.filter(project=p, event='baseline_submitted').latest('id')
-        self.assertIn('gm@example.test', n.recipients)
+        self.assertIn('tm@example.test', n.recipients)
         page = self.client.get(f'/projects/{p.pk}/?tab=6').content.decode()
-        self.assertIn("waiting for the Deputy GM", page)
+        self.assertIn("waiting for the Technical Manager", page)
 
 
 class DashboardCharts(Base):

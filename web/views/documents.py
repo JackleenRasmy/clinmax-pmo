@@ -15,7 +15,7 @@ from .base import project_for, report
 
 KIND_TAB = {'INTAKE': 0, 'PLAN': 1, 'PROPOSAL': 3, 'AWARD': 4, 'BASELINE': 5, 'CLOSEOUT': 7, 'CLOSEFIN': 7}
 NEXT = {'INTAKE': 'Type the intake details in the form.', 'PLAN': 'Type the milestones in the table.',
-        'PROPOSAL': 'Type the proposal amount and lines in the form.', 'AWARD': 'Record the client decision in the form.',
+        'PROPOSAL': 'Fill in the submission details in the form.', 'AWARD': 'Record the client decision in the form.',
         'BASELINE': 'Type the milestones, people and hours in the baseline table.',
         'CLOSEOUT': 'Confirm the technical closeout points in the form.', 'CLOSEFIN': 'Confirm the financial closeout points in the form.'}
 
@@ -38,30 +38,21 @@ def upload(request, pk):
     except RuleError as exc:
         report(request, exc)
     else:
-        after = '' if kind == 'PROPOSAL' and p.stage == Stage.PLAN_CHECK else ' ' + NEXT[kind]
+        after = ' ' + NEXT[kind]
         messages.success(request, f'{v.original_name} is attached as version {v.number}.{after}')
-    tab = 2 if kind == 'PROPOSAL' and p.stage == Stage.PLAN_CHECK else KIND_TAB[kind]
+    tab = KIND_TAB[kind]
     return redirect(f'/projects/{p.pk}/?tab={tab}')
 
 
 @require_POST
 def new_project(request):
-    f = request.FILES.get('file')
+    """Name and client only; the intake document is attached later on the First Interaction tab."""
     try:
         p = W.create_project(request.user, request.POST.get('name', ''), request.POST.get('client', ''))
     except RuleError as exc:
         report(request, exc)
         return redirect('/')
-    if f:
-        try:
-            v = storage.store(request.user, p, 'INTAKE', f)
-        except RuleError as exc:
-            report(request, exc)
-            messages.warning(request, 'The project was created, but the file was not attached. Attach it on the Intake tab.')
-            return redirect(f'/projects/{p.pk}/?tab=0')
-        messages.success(request, f'Project created and {v.original_name} attached. Type the intake details in the form.')
-    else:
-        messages.success(request, 'Project created. Type the intake details in the form.')
+    messages.success(request, 'Project created. Type the First Interaction details in the form.')
     return redirect(f'/projects/{p.pk}/?tab=0')
 
 

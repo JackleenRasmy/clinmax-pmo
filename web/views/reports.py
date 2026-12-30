@@ -13,7 +13,6 @@ from core.audit import record
 from core.models import Settings
 from execution.metrics import ZERO, for_projects, missing_hours
 from execution.models import Allocation, HourEntry, Milestone
-from finance.costs import for_projects as costs_for
 from projects.access import visible
 from projects.models import Project, Stage
 
@@ -112,12 +111,9 @@ def dashboard(request):
     ctx['depts'], ctx['title_key'] = departments(projects)
     if u.has('finance.view'):
         won = [p for p in projects if p.approved_amount]
-        costs = costs_for(won)
         ctx['money'] = {'proposed': sum((p.proposals.first().amount for p in projects if p.proposals.exists()), Decimal(0)),
                         'approved': sum((p.approved_amount for p in won), Decimal(0)),
-                        'actual': sum((costs[p.pk].total for p in won), Decimal(0)),
                         'awaiting': sum(1 for p in projects if p.stage == Stage.CLOSEOUT and not p.closeout.financial_at)}
-        ctx['money']['left'] = ctx['money']['approved'] - ctx['money']['actual']
     return render(request, 'web/dashboard.html', ctx)
 
 

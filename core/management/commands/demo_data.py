@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from accounts.models import Department, Role, User
 from execution.models import Milestone
-from finance.models import Rate
 from projects import workflow as W
 from projects.models import Project, Stage
 
@@ -22,7 +21,6 @@ PEOPLE = [('mona', 'Mona Adel', 'IT Administrator', ['admin']), ('karim', 'Karim
           ('sherif', 'Sherif Lotfy', 'Deputy GM', ['deputy_gm']), ('salma', 'Salma Aziz', 'Data Entry Specialist', ['member']),
           ('laila', 'Laila Hany', 'Medical Writer', ['member']), ('nour', 'Nour Sabry', 'Biostatistician', ['technical']),
           ('tarek', 'Tarek Amin', 'Medical Reviewer', ['member'])]
-RATES = {'Data Manager': 45, 'Data Entry': 18, 'Biostatistician': 60, 'Medical Reviewer': 70, 'Medical Writer': 50}
 
 
 class Command(BaseCommand):
@@ -50,8 +48,6 @@ class Command(BaseCommand):
             x.roles.set(Role.objects.filter(code__in=roles))
             u[username] = User.objects.get(pk=x.pk)
         self.u = u
-        for role, rate in RATES.items():
-            Rate.objects.create(role=role, amount=rate, valid_from=timezone.localdate() - dt.timedelta(days=400))
 
         dep = {x.code: x for x in Department.objects.all()}
         plan_a = [('Database set-up', 80, 55, 'Validated study database', [('Data Manager', 'omar', 30), ('Data Entry', 'salma', 20)]),
@@ -89,7 +85,7 @@ class Command(BaseCommand):
         W.close_technical(u['omar'], p, {'milestones', 'deliverables', 'documents'}, 'All tables delivered')
 
         p = self.project('Diabetes outcomes study', 'Horus Biotech (sample)', dep['DM'], plan_a[:2], 32400, until=Stage.AWARD)
-        p = self.project('Vaccine safety review', 'Lotus Care (sample)', dep['MW'], plan_b[:2], 0, until=Stage.PLAN_CHECK)
+        p = self.project('Vaccine safety review', 'Lotus Care (sample)', dep['MW'], plan_b[:2], 0, until=Stage.PROPOSAL)
         p = self.project('Hospital data audit', 'Nile Pharma (sample)', dep['DM'], [], 0, until=Stage.TECHNICAL)
         p = self.project('Nutrition cohort', 'Sinai Foods (sample)', dep['BS'], [], 0, until=Stage.INTAKE)
         p = self.project('Oncology chart review', 'Delta Health (sample)', dep['MW'], plan_b[:1], 18700, until=Stage.AWARD)
@@ -101,7 +97,7 @@ class Command(BaseCommand):
         self.done(p, 'Dashboard delivery', 226)
         W.start_closeout(u['hala'], p)
         W.close_technical(u['omar'], p, {'milestones', 'deliverables', 'documents'})
-        W.close_financial(u['dina'], p, {'hours', 'costs', 'reconciled'}, 'Invoiced and paid in full')
+        W.close_financial(u['dina'], p, {'hours', 'reconciled'}, 'Invoiced and paid in full')
         W.close_project(u['yara'], p)
         return pw
 
@@ -125,9 +121,6 @@ class Command(BaseCommand):
                 for m, s, e, dl, roles in plan for i, (role, who, h) in enumerate(roles)]
         W.save_plan(u['hala'], p, rows)
         W.submit_plan(u['hala'], p)
-        if until == Stage.PLAN_CHECK:
-            return p
-        W.accept_plan(u['karim'], p)
         total = sum(h for *_, roles in plan for _, _, h in roles)
         W.save_proposal(u['karim'], p, {'amount': str(amount), 'currency': 'USD'}, [{'role': 'All roles', 'hours': str(total), 'amount': str(amount)}])
         W.send_proposal(u['karim'], p, self.d((award or 6) + 4))

@@ -75,7 +75,8 @@ def hours(request):
                 except ValueError:
                     continue
         try:
-            n = W.save_hours(u, cells, request.POST.get('description', ''), request.POST.get('reason', ''))
+            n = W.save_hours(u, cells, request.POST.get('description', ''), request.POST.get('reason', ''),
+                             request.POST.get('change_request') == 'yes')
         except RuleError as exc:
             report(request, exc)
         else:

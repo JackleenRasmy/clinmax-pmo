@@ -19,7 +19,6 @@ urlpatterns = [
     path('reports/', reports.reports, name='reports'),
     path('notifications/', admin.notifications, name='notifications'),
     path('audit/', admin.audit, name='audit'),
-    path('rates/', admin.rates, name='rates'),
     path('admin/users/', admin.users, name='admin_users'),
     path('admin/users/new/', admin.user_edit, name='admin_user_new'),
     path('admin/users/<int:pk>/', admin.user_edit, name='admin_user'),

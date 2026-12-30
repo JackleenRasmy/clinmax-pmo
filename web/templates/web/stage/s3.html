@@ -10,4 +10,5 @@
 <tr><td><b>Submission date</b></td><td>{{ p.proposal_submitted_on|date:'d M Y'|default:'–' }}</td></tr>
 <tr><td><b>Next follow-up date</b></td><td>{% if p.stage <= 4 and p.status == 'ACTIVE' %}{{ p.next_follow_up|date:'d M Y'|default:'–' }}{% else %}– <span class="mu">(no more follow-ups: the client has decided)</span>{% endif %}</td></tr>
 </tbody></table></div></section>{% endif %}
-{% if attachments %}{% include 'web/stage/attach.html' with kind='PROPOSAL' title='Proposal' heading='Proposal document' can_attach=False %}{% endif %}
+{% if money %}{% if can_upload_proposal or attachments %}{% include 'web/stage/attach.html' with kind='PROPOSAL' title='Proposal' heading='Upload the Proposal' can_attach=can_upload_proposal %}{% endif %}
+{% else %}<section class="sec"><h2>Upload the Proposal</h2><p>Proposal documents are visible to Business Development, Finance, Admin and the Deputy GM only.</p></section>{% endif %}

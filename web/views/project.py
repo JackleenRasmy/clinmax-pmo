@@ -15,7 +15,6 @@ from documents import storage
 from documents.models import Document
 from execution.metrics import for_project
 from execution.models import HourEntry
-from finance.costs import for_projects as costs_for
 from planning import lines as L
 from projects import workflow as W
 from projects.access import may_act
@@ -24,7 +23,7 @@ from projects.models import TEAM, Project, Stage
 from .. import route
 from .base import act, project_for, report
 
-PERMS = ['intake.edit', 'intake.submit', 'team.assign', 'plan.edit', 'plan.review', 'proposal.edit', 'proposal.decide',
+PERMS = ['intake.edit', 'intake.submit', 'team.assign', 'plan.edit', 'proposal.edit', 'proposal.decide',
          'baseline.edit', 'baseline.approve', 'milestone.update', 'closeout.start', 'closeout.technical',
          'closeout.financial', 'project.close', 'project.hold', 'finance.edit']
 INTAKE = [('interaction_date', 'Date'), ('client', 'Client'), ('client_rep', 'Client representative'),
@@ -70,11 +69,10 @@ STANDARD_ROLES = ['Biostatistician', 'Data Entry', 'Data Manager', 'Data Scienti
 def role_choices():
     """Suggestions for the Role box: standard roles, users' job titles and every role used before."""
     from baseline.models import BaselineLine
-    from finance.models import Rate
     from planning.models import PlanLine
     found = set(STANDARD_ROLES)
     found |= set(User.objects.filter(is_active=True).exclude(title='').values_list('title', flat=True))
-    for model in (PlanLine, BaselineLine, Rate):
+    for model in (PlanLine, BaselineLine):
         found |= set(model.objects.values_list('role', flat=True).distinct())
     unique = {}
     for r in found:
@@ -100,6 +98,8 @@ def page(request, p, tab=None, override=None):
             tab = min(int(tab), p.stage)
         except (TypeError, ValueError):
             tab = p.stage
+        if tab == Stage.PLAN_CHECK:  # no Plan Check step any more: its old links open the Proposal
+            tab = Stage.PROPOSAL if p.stage >= Stage.PROPOSAL else Stage.TECHNICAL
     fig = for_project(p)
     can = {k.replace('.', '_'): may_act(u, p, k) for k in PERMS}
     money = u.has('finance.view')
@@ -107,7 +107,7 @@ def page(request, p, tab=None, override=None):
            'checks': W.checks(p) if p.status != Project.Status.NOT_AWARDED else [],
            'pending': p.baselines.filter(status__in=('DRAFT', 'SUBMITTED')).first() if p.stage >= Stage.BASELINE else None,
            'now_with': TEAM[p.stage], 'can': can, 'money': money, 'stages': route.NAMES, 'today': timezone.localdate(),
-           'open': p.status == Project.Status.ACTIVE and p.stage < Stage.CLOSED, 'next_name': route.NAMES[p.stage + 1] if p.stage < 8 else ''}
+           'open': p.status == Project.Status.ACTIVE and p.stage < Stage.CLOSED, 'next_name': route.NAMES[route.next_stage(p.stage)] if route.next_stage(p.stage) is not None else ''}
     if tab == 'files':
         docs = Document.objects.filter(project=p).prefetch_related('versions__uploaded_by')
         ctx['docs'] = [d for d in docs if money or not d.has_money]
@@ -121,10 +121,7 @@ def page(request, p, tab=None, override=None):
                               for x in d.versions.all()]
     if tab in (1, 5):
         ctx['role_choices'] = role_choices()
-    if tab == 2:  # Plan Check: only the proposal upload
-        ctx['attachments'] = [v for d in Document.objects.filter(project=p, kind='PROPOSAL').prefetch_related('versions__uploaded_by')
-                              for v in d.versions.all()] if money else []
-    elif tab == 1:
+    if tab == 1:
         plans = list(p.plans.prefetch_related('lines'))
         draft = next((x for x in plans if x.status == 'DRAFT'), None)
         shown = draft or next((x for x in plans if x.status in ('SUBMITTED', 'ACCEPTED')), None) or (plans[0] if plans else None)
@@ -142,6 +139,8 @@ def page(request, p, tab=None, override=None):
         for line in (ctx['plan'].lines.all() if ctx['plan'] else []):  # a proposal is priced per role: one line per role
             roles[line.role] = roles.get(line.role, 0) + (line.hours or 0)
         ctx['plan_roles'] = [(r, L.F(h)) for r, h in roles.items()]
+        ctx['can_upload_proposal'] = bool(money and can['proposal_edit'] and p.status == Project.Status.ACTIVE
+                                          and Stage.PROPOSAL <= p.stage <= Stage.AWARD)
         ctx['attachments'] = [v for d in Document.objects.filter(project=p, kind='PROPOSAL').prefetch_related('versions__uploaded_by')
                               for v in d.versions.all()] if money else []
     elif tab == 4:
@@ -165,7 +164,8 @@ def page(request, p, tab=None, override=None):
                    attachments=[x for d in Document.objects.filter(project=p, kind='BASELINE').prefetch_related('versions__uploaded_by')
                                 for x in d.versions.all()],
                    can_attach=bool(opened and opened.status == 'DRAFT' and can['baseline_edit'] and p.status == Project.Status.ACTIVE),
-                   can_decide=opened and opened.status == 'SUBMITTED' and can['baseline_approve']
+                   prepared=bool(opened and u.pk in (opened.submitted_by_id, opened.created_by_id)),
+                   can_decide=opened and opened.status == 'SUBMITTED' and can['baseline_approve'] and W.may_approve(u, p)
                    and u.pk not in (opened.submitted_by_id, opened.created_by_id))
     elif tab == 6:
         # Each deliverable is one row with its roles, people and planned hours from the approved baseline.
@@ -201,7 +201,6 @@ def page(request, p, tab=None, override=None):
         ctx['attach_fin'] = attach_open and can['closeout_financial'] and money
         ctx['TECHNICAL'], ctx['FINANCIAL'] = TECHNICAL, FINANCIAL
         if money:
-            ctx['cost'] = costs_for([p])[p.pk]
             ctx['costs'] = p.other_costs.all()
     return render(request, 'web/project.html', ctx)
 
@@ -229,16 +228,14 @@ def do(request, pk, action):
     simple = {
         'intake_submit': (W.submit_intake, (), 'Submitted to Technical. They have been notified.', 1),
         'plan_submit': (W.submit_plan, (), 'Plan submitted to Business Development.', 2),
-        'plan_accept': (W.accept_plan, (), 'Plan accepted. The Financial Proposal can be prepared.', 3),
-        'plan_return': (W.return_plan, (P.get('reason'),), 'Plan sent back to Technical.', 1),
         'proposal_send': (W.send_proposal, (), 'Proposal submitted. The project moved to Award.', 4),
         'submission': (W.save_submission, ({k: P.get(k, '') for k in ('submitted', 'submitted_on', 'next_follow_up') if k in P},), 'Saved.', None),
         'decide': (W.decide, (P.get('decision'), P.get('date'), P.get('reference'), P.get('amount'), P.get('reason')), 'Client decision recorded.', None),
-        'baseline_submit': (W.submit_baseline, (P.get('reason'),), 'Baseline submitted to the Deputy GM.', 5),
+        'baseline_submit': (W.submit_baseline, (P.get('reason'),), 'Baseline submitted to the Technical Manager.', 5),
         'baseline_approve': (W.decide_baseline, (True, P.get('note')), 'Baseline approved. It is now the plan in force.', 5),
         'baseline_reject': (W.decide_baseline, (False, P.get('note')), 'Baseline rejected.', 5),
         'revision': (W.start_revision, (), 'A new baseline version was started. Change it and submit it for approval.', 5),
-        'add_milestone': (W.start_addition, (), 'Add the new milestone below, then submit it to the Deputy GM.', 5),
+        'add_milestone': (W.start_addition, (), 'Add the new milestone below, then submit it to the Technical Manager.', 5),
         'ms_update': (W.update_milestone, (P.get('mid'), P.get('status'), P.get('progress'),
                                            P.getlist('delivered') if 'deliverables' in P else None), 'Milestone updated.', 6),
         'change_request': (W.save_change_request, (P.get('change_request'),), 'Change Request saved.', 6),
@@ -279,7 +276,7 @@ def do(request, pk, action):
             if action == 'proposal_save':
                 return redirect(here(3))
             return page(request, p, 1 if action == 'plan_save' else 5, override=L.posted(P))
-        messages.success(request, 'Saved. When it is ready, press "Submit for approval" to send it to the Deputy GM.'
+        messages.success(request, 'Saved. When it is ready, press "Submit for approval" to send it to the Technical Manager.'
                          if action == 'baseline_save' else 'Saved.')
         return redirect(here({'plan_save': 1, 'baseline_save': 5, 'proposal_save': 3}[action]))
     raise Http404

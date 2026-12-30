@@ -1,7 +1,7 @@
 {% extends 'web/base.html' %}{% load pmo %}{% block title %}Route · ClinMax PMO{% endblock %}
 {% block head %}<div class="pt">{% icon 'route' %}<h1>Route</h1></div>
 <div class="tb"><select id="rc" aria-label="Client"><option value="">All Clients</option>{% for c in clients %}<option>{{ c }}</option>{% endfor %}</select>
-<select id="rs" aria-label="Stage"><option value="">All Stages</option>{% for s in stages %}<option value="{{ forloop.counter0 }}">{{ s }}</option>{% endfor %}</select>
+<select id="rs" aria-label="Stage"><option value="">All Stages</option>{% for i, s in stages %}<option value="{{ i }}">{{ s }}</option>{% endfor %}</select>
 <input id="rq" placeholder="Search projects..." aria-label="Search projects" style="width:240px"><span class="s"></span>
 {% if can_intake %}<details class="pop"><summary class="btn">{% icon 'plus' %}New Project</summary><div>{% include 'web/new_project.html' %}</div></details>{% endif %}
 {% if can_reports %}<a class="btn o" href="/reports/?export=xlsx">{% icon 'dl' %}Export</a>{% endif %}</div>

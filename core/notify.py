@@ -20,7 +20,6 @@ MAX_ATTEMPTS = 6
 STEP_EVENTS = {
     'step_0': ('Intake completed (sent to Technical)', ['deputy_gm', 'technical_manager']),
     'step_1': ('Technical Review completed (plan sent to Business Development)', ['deputy_gm', 'technical_manager', 'bd']),
-    'step_2': ('Plan Check completed (plan accepted)', ['deputy_gm', 'technical_manager']),
     'step_3': ('Proposal completed (sent to the client)', ['deputy_gm', 'technical_manager']),
     'step_4': ('Award completed: awarded', ['deputy_gm', 'technical_manager', 'finance', 'pmo']),
     'step_not_awarded': ('Award completed: not awarded', ['deputy_gm', 'technical_manager', 'pmo']),
@@ -31,7 +30,7 @@ STEP_EVENTS = {
 EVENTS = {k: (label, False, roles) for k, (label, roles) in STEP_EVENTS.items()}
 EVENTS.update({
     'plan_returned': ('Operational Plan returned to Technical', False, ['technical_manager', 'technical']),
-    'baseline_submitted': ('Baseline waiting for approval', False, ['deputy_gm']),
+    'baseline_submitted': ('Baseline waiting for approval', False, ['technical_manager']),
     'baseline_rejected': ('Baseline rejected', False, ['technical_manager', 'pmo']),
     'baseline_approved': ('Baseline revision approved', False, ['technical_manager', 'technical', 'member', 'pmo', 'bd']),
     'milestone_completed': ('Milestone completed', True, ['technical_manager', 'bd', 'finance', 'pmo', 'deputy_gm']),

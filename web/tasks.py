@@ -1,5 +1,6 @@
 """The 'My tasks' list: what each person should do next, built from the same rules the workflow enforces."""
 from baseline.models import Baseline
+from projects import workflow as W
 from projects.access import may_act
 from projects.models import Project, Stage
 
@@ -17,15 +18,13 @@ def tasks(u, projects, figs):
             add(p, 1, 'Assign technical team', 'The intake was submitted. Work starts when a team is assigned.')
         elif s == Stage.TECHNICAL and p.technical_manager_id and may_act(u, p, 'plan.edit'):
             add(p, 1, 'Prepare the Operational Plan', 'Upload or type the milestones with hours per role.')
-        elif s == Stage.PLAN_CHECK and may_act(u, p, 'plan.review'):
-            add(p, 2, 'Review Operational Plan', 'Accept it to start the proposal, or send it back with a reason.')
         elif s == Stage.PROPOSAL and may_act(u, p, 'proposal.edit'):
             add(p, 3, 'Prepare the Financial Proposal', 'Upload or enter the proposal, then record when it was sent.')
         elif s == Stage.AWARD and may_act(u, p, 'proposal.decide'):
             add(p, 4, 'Record client decision', 'Record whether the client awarded the project, and the date.')
         elif s in (Stage.BASELINE, Stage.EXECUTION):
             b = p.baselines.filter(status__in=Baseline.OPEN).first()
-            if b and b.status == 'SUBMITTED' and may_act(u, p, 'baseline.approve') and u.pk not in (b.submitted_by_id, b.created_by_id):
+            if b and b.status == 'SUBMITTED' and may_act(u, p, 'baseline.approve') and W.may_approve(u, p) and u.pk not in (b.submitted_by_id, b.created_by_id):
                 add(p, 5, f'Approve baseline version {b.version}', b.reason or 'A baseline is waiting for your decision.')
             elif b and b.status == 'DRAFT' and may_act(u, p, 'baseline.edit'):
                 add(p, 5, f'Complete baseline version {b.version}', 'Assign a person to every role, then submit for approval.')
@@ -42,7 +41,7 @@ def tasks(u, projects, figs):
             if not c.technical_at and may_act(u, p, 'closeout.technical'):
                 add(p, 7, 'Complete technical closeout', 'Confirm deliverables and final documents.')
             if not c.financial_at and may_act(u, p, 'closeout.financial'):
-                add(p, 7, 'Complete financial closeout', 'Review hours and costs, then confirm the final status.')
+                add(p, 7, 'Complete financial closeout', 'Review the hours, then confirm the final status.')
             if c.technical_at and c.financial_at and may_act(u, p, 'project.close'):
                 add(p, 7, 'Close the project', 'Both closeouts are complete.')
     return out[:12]

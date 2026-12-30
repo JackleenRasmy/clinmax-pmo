@@ -25,7 +25,7 @@ def home(request):
         counts[p.stage] = counts.get(p.stage, 0) + 1
     clients = sorted({p.client for p in projects if p.client})
     return render(request, 'web/home.html', {
-        'rows': rows, 'head': route.header(counts), 'clients': clients, 'stages': route.NAMES,
+        'rows': rows, 'head': route.header(counts), 'clients': clients, 'stages': [(i, route.NAMES[i]) for i in route.SHOWN],
         'tasks': tasks(u, projects, figs), 'today': timezone.localdate()})
 
 

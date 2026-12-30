@@ -87,6 +87,7 @@ class HourEntry(models.Model):
     hours = models.DecimalField(max_digits=4, decimal_places=2)
     activity = models.CharField(max_length=60, blank=True)
     description = models.CharField(max_length=300, blank=True)
+    change_request = models.BooleanField(default=False)  # saved as part of a change request
     created = models.DateTimeField(default=timezone.now)
     updated = models.DateTimeField(auto_now=True)
 

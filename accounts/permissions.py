@@ -11,7 +11,6 @@ CATALOGUE = [
     ('Intake and proposal', [
         ('intake.edit', 'Create intakes and upload intake documents'),
         ('intake.submit', 'Submit the intake to Technical'),
-        ('plan.review', 'Accept or return an Operational Plan'),
         ('proposal.edit', 'Upload and edit Financial Proposals'),
         ('proposal.decide', 'Send the proposal and record the client decision'),
     ]),
@@ -27,8 +26,8 @@ CATALOGUE = [
         ('hours.view_all', 'See working hours per person'),
     ]),
     ('Money', [
-        ('finance.view', 'See proposals, rates and costs'),
-        ('finance.edit', 'Maintain role rates and actual costs'),
+        ('finance.view', 'See proposals and amounts'),
+        ('finance.edit', 'Maintain financial records'),
     ]),
     ('Closeout', [
         ('closeout.start', 'Move a project to Closeout'),
@@ -52,10 +51,10 @@ ROLES = {
     'pmo': ('PMO', ['projects.view_all', 'names.view', 'team.assign', 'baseline.edit', 'milestone.update',
                     'hours.view_all', 'closeout.start', 'project.close', 'project.hold', 'reports.view', 'audit.view']),
     'deputy_gm': ('Deputy GM', ALL),
-    'bd': ('Business Development', ['intake.edit', 'intake.submit', 'plan.review', 'proposal.edit',
+    'bd': ('Business Development', ['intake.edit', 'intake.submit', 'proposal.edit',
                                     'proposal.decide', 'finance.view', 'reports.view']),
     'technical_manager': ('Technical Manager', ['projects.view_queue', 'names.view', 'team.assign', 'plan.edit',
-                                                'baseline.edit', 'milestone.update', 'hours.log', 'hours.view_all',
+                                                'baseline.edit', 'baseline.approve', 'milestone.update', 'hours.log', 'hours.view_all',
                                                 'closeout.start', 'closeout.technical', 'reports.view']),
     'technical': ('Technical Team', ['plan.edit', 'milestone.update', 'hours.log',
                                      'closeout.technical', 'reports.view']),

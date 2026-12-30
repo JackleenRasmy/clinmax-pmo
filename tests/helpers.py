@@ -61,10 +61,6 @@ class Base(TestCase):
     def day(self, n=0):
         return timezone.localdate() - dt.timedelta(days=n)
 
-    def rates(self):
-        for role in ('Data Manager', 'Data Entry', 'Biostatistician'):
-            W.set_rate(self.fin, role, '40', self.day(400).isoformat())
-
     def work(self, p, m, hours='2'):
         """Record some hours on a milestone, as its first assigned person, so it can be completed."""
         a = m.allocations.first()
@@ -84,10 +80,7 @@ class Base(TestCase):
         start, due1, due2 = self.day(40).isoformat(), self.day(-20).isoformat(), self.day(-60).isoformat()
         W.save_plan(u.tech, p, rows(('Set-up', '', 4, 'Data Manager', 30), ('', '', '', 'Data Entry', 20),
                                     ('Analysis', '', 4, 'Biostatistician', 40)))
-        W.submit_plan(u.tech, p)
-        if stage == Stage.PLAN_CHECK:
-            return self.refresh(p)
-        W.accept_plan(u.bd, p)
+        W.submit_plan(u.tech, p)  # no Plan Check: straight to the Proposal
         if stage == Stage.PROPOSAL:
             return self.refresh(p)
         W.save_submission(u.bd, p, {'submitted': 'yes', 'submitted_on': self.day(45).isoformat(), 'next_follow_up': ''})

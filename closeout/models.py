@@ -3,7 +3,7 @@ from django.db import models
 
 TECHNICAL = [('milestones', 'All milestones completed'), ('deliverables', 'All deliverables confirmed'),
              ('documents', 'Final documents uploaded')]
-FINANCIAL = [('hours', 'Hours reviewed'), ('costs', 'Costs reviewed'), ('reconciled', 'Reconciled')]
+FINANCIAL = [('hours', 'Hours reviewed'), ('reconciled', 'Reconciled')]
 
 
 class Closeout(models.Model):

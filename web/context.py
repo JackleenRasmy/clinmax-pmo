@@ -5,7 +5,7 @@ from projects.access import visible
 NAV = [('home', 'Route', 'route', None), ('dashboard', 'Dashboard', 'dash', 'reports.view'),
        ('hours', 'My Hours', 'hrs', 'hours.log'), ('reports', 'Reports', 'rep', 'reports.view'),
        ('notifications', 'Notifications', 'mail', 'admin.settings'), ('audit', 'Audit Trail', 'aud', 'audit.view'),
-       ('rates', 'Rates', 'rep', 'finance.edit'), ('admin_users', 'Users & Roles', 'user', 'admin.users')]
+       ('admin_users', 'Users & Roles', 'user', 'admin.users')]
 
 
 def navigation(request):

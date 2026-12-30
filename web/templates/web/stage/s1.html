@@ -9,6 +9,7 @@
 <form method="post" action="/projects/{{ p.pk }}/do/plan_save/">{% csrf_token %}
 {% include 'web/stage/plan_editor.html' %}<br><button class="btn">Save plan</button>{% if draft %} <span class="hint">Total: {{ draft.total|h }} h</span>{% endif %}</form></section>
 {% include 'web/stage/attach.html' with can_attach=True kind='PLAN' title='Operational Plan' what='plan' hint='Type the milestones in the table above.' %}
+{% elif p.stage == 1 and can.team_assign and not p.technical_manager %}<div class="note">Choose the technical manager and the team members above, then press <b>Save team</b>. The Operational Plan table opens right after for the technical manager and the team, so they can add all the milestones.</div>
 {% elif p.stage == 1 %}<p>The technical team is preparing the plan.</p>{% if attachments %}<br>{% include 'web/stage/attach.html' with can_attach=False kind='PLAN' title='Operational Plan' what='plan' hint='' %}{% endif %}
 {% endif %}
 {% endif %}

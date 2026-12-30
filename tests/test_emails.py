@@ -56,11 +56,11 @@ class StepEmail(Base):
         p = self.to_stage(Stage.EXECUTION)
         steps = self.step_mails(p)
         self.assertEqual([s.subject.split(':')[1].split('(')[0].strip() for s in steps],
-                         ['Intake', 'Technical Review', 'Plan Check', 'Proposal', 'Award', 'Baseline'])
+                         ['Intake', 'Technical Review', 'Proposal', 'Award', 'Baseline'])
         for s in steps:
             self.assertIn('gm@example.test', s.recipients)
             self.assertIn('tm@example.test', s.recipients)
-        award = steps[4]
+        award = steps[3]
         self.assertEqual(award.event, 'step_4')
         self.assertIn('Next step: Baseline', award.body)
         self.assertIn('Please prepare the baseline within 10 calendar days.', award.body)  # the award details are in the step e-mail
@@ -86,12 +86,12 @@ class StepEmail(Base):
     def test_each_step_goes_to_the_roles_ticked_on_its_row(self):
         from accounts.models import Role
         from core.notify import rule_for
-        rule = rule_for('step_2')  # Plan Check completed
+        rule = rule_for('step_1')  # Technical Review completed
         rule.roles.set(Role.objects.filter(code__in=['finance', 'pmo']))
         p = self.to_stage(Stage.PROPOSAL)
-        plan_check = self.step_mails(p)[-1]
-        self.assertEqual(plan_check.event, 'step_2')
-        self.assertEqual(sorted(plan_check.recipients), ['fin@example.test', 'pmo@example.test'])
+        technical = self.step_mails(p)[-1]
+        self.assertEqual(technical.event, 'step_1')
+        self.assertEqual(sorted(technical.recipients), ['fin@example.test', 'pmo@example.test'])
         intake = self.step_mails(p)[0]
         self.assertIn('gm@example.test', intake.recipients)  # other steps keep their own roles
 
